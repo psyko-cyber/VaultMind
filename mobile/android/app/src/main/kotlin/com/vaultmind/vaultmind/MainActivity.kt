@@ -9,7 +9,9 @@ import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
 import java.io.File
+import kotlin.concurrent.thread
 
 /**
  * Il ponte fra Android e l'app: scelta del file di backup e apertura da una
@@ -39,6 +41,9 @@ class MainActivity : FlutterFragmentActivity() {
         private const val CODICE_SALVA = 4712
         private const val CODICE_QR_FOTOCAMERA = 4713
         private const val CODICE_QR_IMMAGINE = 4714
+
+        /** Un vault di mille voci sta in 200 KB: oltre questo non e' un backup. */
+        private const val MASSIMO_FILE = 20 * 1024 * 1024
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -58,6 +63,26 @@ class MainActivity : FlutterFragmentActivity() {
                 // Apre il selettore di sistema (Storage Access Framework):
                 // nessun permesso da chiedere all'utente, a differenza della
                 // lettura diretta delle cartelle.
+                "copiaSegreto" -> {
+                    val a = chiamata.arguments as? Map<*, *>
+                    val testo = a?.get("testo") as? String
+                    if (testo == null) {
+                        esito.success(false)
+                    } else {
+                        try {
+                            Appunti.copia(this, testo, (a["secondi"] as? Int) ?: 45)
+                            esito.success(true)
+                        } catch (e: Exception) {
+                            esito.success(false)
+                        }
+                    }
+                }
+
+                "nienteDaSvuotare" -> {
+                    Appunti.annulla()
+                    esito.success(null)
+                }
+
                 "scegli" -> {
                     richiestaInCorso = esito
                     val i = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -215,9 +240,6 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         leggiDaIntent(intent)
-        // Se Dart è già in ascolto glielo diciamo subito; altrimenti resta in
-        // attesa e lo chiederà lui: l'app può essere già aperta o partire ora.
-        inAttesa?.let { metodi?.invokeMethod("fileRicevuto", it) }
     }
 
     private fun leggiDaIntent(intent: Intent?) {
@@ -230,17 +252,48 @@ class MainActivity : FlutterFragmentActivity() {
                     @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_STREAM)
             else -> null
         }
-        if (uri != null) inAttesa = leggiUri(uri)
+        // Solo content://. Un file:// puo' indicare un file della NOSTRA
+        // cartella privata: un'altra app non puo' leggerlo, ma potrebbe farlo
+        // importare a noi al posto del vault.
+        if (uri == null || uri.scheme != "content") return
+        leggiUri(uri) { testo ->
+            if (testo != null) {
+                inAttesa = testo
+                // Si dice solo che c'e' qualcosa: il contenuto lo consegna
+                // "inAttesa", una volta sola. Mandandolo anche da qui restava
+                // da parte, e al blocco successivo l'import ripartiva da solo.
+                metodi?.invokeMethod("fileRicevuto", null)
+            }
+        }
     }
 
     /**
      * Legge tutto il contenuto come UTF-8: il backup è JSON, e i titoli
      * possono contenere accenti ed emoji.
+     *
+     * Con un tetto, e fuori dal filo dell'interfaccia: il file lo sceglie chi
+     * lo manda, e un video da due giga spacciato per JSON chiudeva l'app.
+     * Oltre il tetto torna un testo vuoto, che per Dart e' «non e' un backup»;
+     * null vuol dire che non si e' potuto leggere.
      */
-    private fun leggiUri(uri: Uri): String? = try {
-        contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
-    } catch (e: Exception) {
-        null
+    private fun leggiUri(uri: Uri, poi: (String?) -> Unit) {
+        thread {
+            val testo = try {
+                contentResolver.openInputStream(uri)?.use { flusso ->
+                    val tutto = ByteArrayOutputStream()
+                    val pezzo = ByteArray(64 * 1024)
+                    var n = flusso.read(pezzo)
+                    while (n >= 0 && tutto.size() <= MASSIMO_FILE) {
+                        tutto.write(pezzo, 0, n)
+                        n = flusso.read(pezzo)
+                    }
+                    if (tutto.size() > MASSIMO_FILE) "" else tutto.toString("UTF-8")
+                }
+            } catch (e: Exception) {
+                null
+            }
+            runOnUiThread { poi(testo) }
+        }
     }
 
     @Deprecated("onActivityResult resta la via per ACTION_OPEN_DOCUMENT da un'Activity")
@@ -304,7 +357,7 @@ class MainActivity : FlutterFragmentActivity() {
             esito.success(null) // l'utente ha annullato: non è un errore
             return
         }
-        esito.success(leggiUri(data.data!!))
+        leggiUri(data.data!!) { esito.success(it) }
     }
 
     private fun scriviUri(uri: Uri, testo: String): Boolean = try {

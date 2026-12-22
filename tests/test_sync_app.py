@@ -13,6 +13,9 @@ import os
 import shutil
 import sys
 import tempfile
+import socket
+import threading
+import time
 import unittest
 from unittest import mock
 
@@ -260,6 +263,105 @@ class TestGiro(Base):
         self.tel.chiudi()
         self.sync.giro()
         self.assertEqual(self.sync.telefoni()[0]["esito"], "assente")
+
+
+class TestDicembre(Base):
+    """I difetti trovati il 22/12/2026, ognuno col modo in cui si vedeva."""
+
+    def setUp(self):
+        super().setUp()
+        self.collega()
+        self.id = self.tel.id
+
+    def _password_tel(self, titolo):
+        return next(v["fields"][0]["value"] for v in self.tel.voci if v["title"] == titolo)
+
+    def test_salvata_sul_pc_mentre_il_telefono_adotta(self):
+        """Il PC segnava come «già mandata» anche questa: l'app diceva
+        «allineato», e il telefono restava con la password vecchia."""
+        banca = next(c for c in self.store.entries if c.title == "Banca")
+
+        def sul_pc():
+            self.tel.prima_di_adottare = None
+            self.store.update(banca.id, "Banca", [{"label": "password", "value": "NUOVA"}], [])
+
+        self.store.add("Altra", [{"label": "password", "value": "z"}], [])
+        self.tel.prima_di_adottare = sul_pc
+        self.sync.giro()
+        self.assertEqual(self._password_tel("Banca"), "b")
+        self.sync.giro()
+        self.assertEqual(self._password_tel("Banca"), "NUOVA")
+
+    def test_un_altro_telefono_di_casa_non_ferma_la_ricerca(self):
+        self.tel.chiudi()
+        altro = TelefonoFinto(porta=self.tel.porta, id_tel="aa" * 8, host="127.0.0.2")
+        vero = TelefonoFinto(porta=self.tel.porta, id_tel=self.id, host="127.0.0.4")
+        vero.pc = dict(self.tel.pc)
+        self.addCleanup(altro.chiudi)
+        self.addCleanup(vero.chiudi)
+        self.sync._reti = lambda: [["127.0.0.1", "127.0.0.2", "127.0.0.4"]]
+        self.sync.sincronizza_adesso()
+        self.assertGreater(altro.collegamenti, 0)
+        self.assertEqual(vero.adozioni, 1)
+        t = self.sync.telefoni()[0]
+        self.assertEqual((t["esito"], t["indirizzo"]), ("sincronizzato", "127.0.0.4"))
+
+    def test_voci_di_forma_sbagliata_non_entrano(self):
+        prima = self.titoli_pc()
+        for storta in ({"tags": [1]}, {"id": "7"}, {"id": True}, {"id": -1}, {"title": None},
+                       {"mod": 2 ** 60}, {"rev": 1.5}, {"fields": [{"label": 3, "value": "x"}]},
+                       {"fields": ["x"]}, {"uid": 5}):
+            with self.subTest(storta):
+                self.tel.voci = [voce(9, "Storta", uid="u9", mod=9) | storta]
+                self.tel.modifica()
+                self.sync.giro()
+                self.assertEqual(self.titoli_pc(), prima)
+
+    def test_due_id_uguali_si_rinumerano_due_uid_uguali_no(self):
+        self.tel.voci = [voce(9, "Una", uid="ua", mod=9), voce(9, "Due", uid="ub", mod=9)]
+        self.tel.modifica()
+        self.sync.giro()
+        self.assertTrue({"Una", "Due"} <= set(self.titoli_pc()))
+        self.assertEqual(len({c.id for c in self.store.entries}), len(self.store.entries))
+        prima = self.titoli_pc()
+        self.tel.voci = [voce(9, "A", uid="uc", mod=9), voce(10, "B", uid="uc", mod=9)]
+        self.tel.modifica()
+        self.sync.giro()
+        self.assertEqual(self.titoli_pc(), prima)
+
+    def test_chi_non_finisce_di_rispondere_non_blocca_lo_sblocco(self):
+        """Uno senza chiave che manda uno spazio ogni tanto: il giro restava
+        appeso col lucchetto in mano, e `avvia()` (chiamata dallo sblocco)
+        aspettava lui."""
+        self.tel.chiudi()
+        arrivato, basta = threading.Event(), threading.Event()
+        srv = socket.socket()
+        srv.bind(("127.0.0.1", self.tel.porta))
+        srv.listen()
+
+        def goccia():
+            conn, _ = srv.accept()
+            with conn:
+                arrivato.set()
+                while not basta.wait(0.05):
+                    try:
+                        conn.sendall(b" ")
+                    except OSError:
+                        return
+
+        threading.Thread(target=goccia, daemon=True).start()
+        self.addCleanup(srv.close)
+        self.addCleanup(basta.set)
+        giro = threading.Thread(target=self.sync.giro, daemon=True)
+        giro.start()
+        self.assertTrue(arrivato.wait(5))
+        inizio = time.monotonic()
+        self.sync.avvia()
+        self.sync.ferma()
+        self.sync.avvia()
+        self.assertLess(time.monotonic() - inizio, 1)
+        giro.join(5)
+        self.assertFalse(giro.is_alive(), "ferma() deve chiudere il collegamento in corso")
 
 
 class TestFuoriCasa(Base):

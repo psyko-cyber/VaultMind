@@ -41,6 +41,6 @@ Future<List<String>> nomiDeposito() async {
   final dir = await getApplicationDocumentsDirectory();
   return [
     for (final e in dir.listSync())
-      if (e is File) e.path.split(RegExp(r'[\/]')).last
+      if (e is File) e.path.split(RegExp(r'[\\/]')).last
   ];
 }

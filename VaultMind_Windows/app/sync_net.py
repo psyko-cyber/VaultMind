@@ -38,6 +38,7 @@ from __future__ import annotations
 import ipaddress
 import json
 import socket
+import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import List, Optional
 
@@ -51,6 +52,14 @@ ATTESA_BUSSA_S = 0.8
 ATTESA_RISPOSTA_S = 20.0
 #: Oltre questa misura una riga non è un vault, è qualcuno che ci prova.
 MAX_MESSAGGIO = 64 * 1024 * 1024
+#: Finché non ha dimostrato di avere la chiave, chi risponde ha diritto a una
+#: riga corta e a poco tempo **in tutto**. Il limite di prima valeva per ogni
+#: pezzetto ricevuto: uno spazio ogni cinque secondi teneva il PC appeso per
+#: ore, e con lui lo sblocco del vault (pentest del 22/12/2026). È la stessa
+#: regola del telefono (`Canale.fidati()` in sync_rete_io.dart).
+MAX_SENZA_CHIAVE = 64 * 1024
+#: Per una riga intera di chi la chiave ce l'ha.
+ATTESA_RIGA_S = 120.0
 
 
 class RifiutoSync(Exception):
@@ -76,7 +85,8 @@ class Collegamento:
 
     def __init__(self, sock: socket.socket, chiave: bytes):
         self._s = sock
-        self._f = sock.makefile("rb")
+        self._letti = bytearray()
+        self._fidato = False
         self._chiave = chiave
 
     @classmethod
@@ -93,22 +103,43 @@ class Collegamento:
         riga = dict(intestazione or {})
         riga["m"] = sp.cifra(self._chiave, dati)
         try:
+            self._s.settimeout(ATTESA_RISPOSTA_S)
             self._s.sendall(json.dumps(riga).encode("ascii") + b"\n")
         except OSError as exc:
             raise NonRaggiungibile("Il collegamento è caduto.") from exc
 
+    def _riga(self) -> bytes:
+        """La prossima riga, con un tetto e una scadenza che valgono per
+        **tutta** la riga (vedi MAX_SENZA_CHIAVE)."""
+        tetto = MAX_MESSAGGIO if self._fidato else MAX_SENZA_CHIAVE
+        fine = time.monotonic() + (ATTESA_RIGA_S if self._fidato else ATTESA_RISPOSTA_S)
+        guardati = 0
+        while True:
+            i = self._letti.find(b"\n", guardati)
+            if i >= 0:
+                riga = bytes(self._letti[:i])
+                del self._letti[:i + 1]
+                return riga
+            guardati = len(self._letti)
+            if guardati > tetto:
+                raise Rifiutato("protocollo", "Messaggio troppo grande.")
+            resta = fine - time.monotonic()
+            if resta <= 0:
+                raise NonRaggiungibile("Il telefono ci mette troppo a rispondere.")
+            try:
+                self._s.settimeout(min(resta, ATTESA_RISPOSTA_S))
+                pezzo = self._s.recv(256 * 1024)
+            except OSError as exc:
+                raise NonRaggiungibile("Il telefono ha smesso di rispondere.") from exc
+            if not pezzo:
+                # Chiuso senza dire niente: è quello che fa un telefono che non
+                # riesce a decifrare la prima riga (chiave sbagliata) — o un altro
+                # programma che per caso ascolta sulla stessa porta.
+                raise Rifiutato("chiuso", "Ha chiuso il collegamento senza rispondere.")
+            self._letti += pezzo
+
     def ricevi(self) -> dict:
-        try:
-            riga = self._f.readline(MAX_MESSAGGIO + 1)
-        except OSError as exc:
-            raise NonRaggiungibile("Il telefono ha smesso di rispondere.") from exc
-        if not riga:
-            # Chiuso senza dire niente: è quello che fa un telefono che non
-            # riesce a decifrare la prima riga (chiave sbagliata) — o un altro
-            # programma che per caso ascolta sulla stessa porta.
-            raise Rifiutato("chiuso", "Ha chiuso il collegamento senza rispondere.")
-        if len(riga) > MAX_MESSAGGIO:
-            raise Rifiutato("protocollo", "Messaggio troppo grande.")
+        riga = self._riga()
         # Cattura larga: arriva dalla rete, può avere qualunque forma.
         try:
             obj = json.loads(riga.decode("utf-8"))
@@ -119,13 +150,20 @@ class Collegamento:
         if "no" in obj:
             raise Rifiutato(str(obj.get("no")))
         try:
-            return sp.decifra(self._chiave, str(obj.get("m") or ""))
+            dati = sp.decifra(self._chiave, str(obj.get("m") or ""))
         except sp.MessaggioRifiutato as exc:
             raise Rifiutato("chiave", "Risposta cifrata con un'altra chiave.") from exc
+        self._fidato = True
+        return dati
 
     def chiudi(self) -> None:
+        """Si può chiamare anche da un altro filo: chi sta aspettando una
+        risposta si sveglia subito (è a questo che serve `shutdown`)."""
         try:
-            self._f.close()
+            self._s.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        try:
             self._s.close()
         except OSError:
             pass

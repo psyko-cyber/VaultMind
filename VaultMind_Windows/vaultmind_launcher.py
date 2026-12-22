@@ -45,10 +45,50 @@ def _wait_until_up(timeout=30.0):
             time.sleep(0.3)
     return False
 
-def _run_server():
+def _prendi_porta(attesa=6.0):
+    """La porta di VaultMind, presa DA NOI prima di aprire qualunque finestra.
+    None se la tiene un altro.
+
+    Fino alla 7.4 qui si guardava solo se alla porta rispondeva qualcuno, e
+    poi ci si apriva sopra la finestra: un programma partito prima -- anche di
+    un altro utente Windows, il loopback e' della macchina -- poteva far
+    comparire la SUA pagina dentro la finestra di VaultMind, e chiedere la
+    master password (pentest del 22/12/2026). Il socket si passa a uvicorn gia'
+    legato, quindi chi risponde siamo noi per forza.
+
+    Si riprova per qualche secondo: dopo un aggiornamento l'app vecchia puo'
+    non aver ancora finito di chiudersi."""
+    fine = time.time() + attesa
+    while True:
+        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            s.bind((HOST, PORT))
+            return s
+        except OSError:
+            s.close()
+            if time.time() > fine:
+                return None
+            time.sleep(0.3)
+
+def _porta_occupata():
+    testo = ("VaultMind non si puo' aprire: il suo posto su questo computer "
+             "(porta %d) e' gia' occupato.\n\n"
+             "Quasi sempre vuol dire che VaultMind e' gia' aperta: cercala nella "
+             "barra delle applicazioni.\n\n"
+             "Se non c'e', la sta usando un altro programma. Riavvia il computer "
+             "e riprova. Non scrivere la master password in altre finestre." % PORT)
+    sys.stderr.write("porta %d occupata: non apro la finestra\n" % PORT)
+    try:
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None, testo, "VaultMind", 0x30 | 0x10000)
+    except Exception:
+        pass
+
+def _run_server(sock):
     try:
         import uvicorn
-        uvicorn.run("app.server:app", host=HOST, port=PORT, log_level="warning")
+        uvicorn.Server(uvicorn.Config("app.server:app", host=HOST, port=PORT,
+                                      log_level="warning")).run(sockets=[sock])
     except Exception:
         sys.stderr.write("ERRORE SERVER:\n" + traceback.format_exc() + "\n")
 
@@ -66,13 +106,24 @@ def _indirizzo():
 
 def main():
     sys.stdout.write(f"[{time.strftime('%H:%M:%S')}] VaultMind avvio\n")
-    threading.Thread(target=_run_server, daemon=True).start()
+    sock = _prendi_porta()
+    if sock is None:
+        _porta_occupata()
+        return
+    threading.Thread(target=_run_server, args=(sock,), daemon=True).start()
     up = _wait_until_up(30)
     sys.stdout.write(f"[{time.strftime('%H:%M:%S')}] server up={up}\n")
     if not up:
         try: os.startfile(LOG_FILE)
         except Exception: pass
         return
+    # Il motore della finestra (WebView2 di Windows) a ogni apertura chiamava
+    # Microsoft per conto suo: configurazione e componenti aggiornati, con un
+    # identificativo. Nessun dato del vault, ma l'app promette di non parlare
+    # con nessuno. Con questi due interruttori resta solo 127.0.0.1 (visto nel
+    # registro di rete, 22/12/2026). Il motore lo aggiorna comunque Windows.
+    os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = (
+        "--disable-background-networking --disable-component-update")
     try:
         import webview
         webview.create_window("VaultMind", _indirizzo(), width=1100, height=820,

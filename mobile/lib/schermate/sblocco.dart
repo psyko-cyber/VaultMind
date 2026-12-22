@@ -36,20 +36,56 @@ class _SchermataSbloccoState extends State<SchermataSblocco> {
   String? _errore;
   bool _impronta = false;
 
+  /// Si sta decidendo di un file arrivato da fuori. Finché è così non si entra
+  /// nel vault: l'impronta parte da sola, e un dito appoggiato per abitudine
+  /// faceva sparire la domanda aprendo il vault vecchio.
+  bool _fileInArrivo = false;
+  bool _neArrivaUnAltro = false;
+
+  /// I vault messi da parte dagli import: vedi [_ripristina].
+  List<CopiaVault> _copie = const [];
+
   @override
   void initState() {
     super.initState();
-    _controllaImpronta();
     // L'app può essere stata aperta proprio toccando l'allegato in chat:
     // in quel caso il backup è già qui e si importa da solo, senza che
-    // l'utente debba cercare niente.
-    fileDaApertura().then((c) {
-      if (c != null && mounted) _salva(c);
-    });
+    // l'utente debba cercare niente. L'impronta si chiede dopo.
+    _prendiDaApertura().whenComplete(_controllaImpronta);
     // E può arrivarne uno mentre l'app è già aperta.
-    inAscoltoDiFile((c) {
-      if (mounted) _salva(c);
+    inAscoltoDiFile(() {
+      if (mounted) _prendiDaApertura();
     });
+    _cercaCopie();
+  }
+
+  Future<void> _prendiDaApertura() async {
+    if (_fileInArrivo) {
+      _neArrivaUnAltro = true; // uno alla volta
+      return;
+    }
+    _fileInArrivo = true;
+    try {
+      final c = await fileDaApertura();
+      if (c != null && mounted) await _salva(c, daFuori: true);
+    } catch (_) {
+      // Il ponte non risponde: si sblocca come sempre.
+    } finally {
+      _fileInArrivo = false;
+    }
+    if (_neArrivaUnAltro && mounted) {
+      _neArrivaUnAltro = false;
+      await _prendiDaApertura();
+    }
+  }
+
+  Future<void> _cercaCopie() async {
+    try {
+      final copie = await copiePrecedenti();
+      if (mounted) setState(() => _copie = copie);
+    } catch (_) {
+      // senza elenco manca solo un pulsante
+    }
   }
 
   @override
@@ -101,8 +137,12 @@ class _SchermataSbloccoState extends State<SchermataSblocco> {
   }
 
   void _vaiACasa(Sessione sessione) {
-    Navigator.of(context).pushReplacement(
+    if (_fileInArrivo) return; // prima si risponde alla domanda
+    // Via tutto quello che c'è sotto: uno sblocco rimasto vivo dietro la casa
+    // continuerebbe a ricevere file, e a sostituire il vault aperto.
+    Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => SchermataCasa(sessione: sessione)),
+      (_) => false,
     );
   }
 
@@ -148,18 +188,83 @@ class _SchermataSbloccoState extends State<SchermataSblocco> {
     await _salva(contenuto);
   }
 
-  Future<void> _salva(String contenuto) async {
-    // Da quando il telefono scrive nel vault, un backup che arriva dal PC può
-    // cancellare del lavoro fatto qui — categorie assegnate, voci aggiunte.
-    // È l'unico modo di perdere dati finché il sync non esiste, quindi si
-    // chiede invece di sovrascrivere e basta.
-    if (await modificatoInLocale()) {
+  /// Torna a un vault messo da parte da un import. Le copie c'erano da sempre,
+  /// ma nessuna schermata le mostrava: una copia che non si può rimettere non
+  /// è una copia.
+  Future<void> _ripristina() async {
+    final scelta = await showDialog<CopiaVault>(
+      context: context,
+      builder: (c) => SimpleDialog(
+        backgroundColor: c.cPannello,
+        title: const Text('Torna a un vault precedente'),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 10),
+            child: Text(
+              'Sono le copie messe da parte prima degli import e dei sync. Quella '
+              'che scegli si apre con la master password che aveva allora, e il '
+              'vault di adesso viene messo da parte a sua volta.',
+              style: TextStyle(fontSize: 13, height: 1.5, color: c.cTenue),
+            ),
+          ),
+          for (final copia in _copie)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(c, copia),
+              child: Text('${_quando(copia.quando)}, ${copia.motivo}'),
+            ),
+        ],
+      ),
+    );
+    if (scelta == null || !mounted) return;
+    try {
+      await ripristinaCopia(scelta);
+      // Il PC collegato rimetterebbe entro pochi secondi le sue versioni, che
+      // sono più recenti: il ripristino sembrerebbe non funzionare.
+      final spento = !kIsWeb && impostazioni.value.syncAcceso;
+      if (spento) {
+        await salvaImpostazioni(impostazioni.value.copia(syncAcceso: false));
+      }
       if (!mounted) return;
-      final procedi = await confermaSovrascrittura(context);
+      setState(() {
+        _presente = true;
+        _errore = null;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          duration: Duration(seconds: spento ? 9 : 4),
+          content: Text('Rimesso il vault del ${_quando(scelta.quando)}.'
+              '${spento ? ' Se lo tieni collegato a un PC: il sync adesso è spento, '
+                  'altrimenti tornerebbero subito le modifiche più recenti. Si riaccende '
+                  'da Impostazioni.' : ''}')));
+      await _cercaCopie();
+    } on FormatException catch (e) {
+      if (mounted) setState(() => _errore = e.message);
+    } catch (_) {
+      if (mounted) setState(() => _errore = 'Ripristino non riuscito.');
+    }
+  }
+
+  String _quando(DateTime d) {
+    String due(int n) => n.toString().padLeft(2, '0');
+    return '${due(d.day)}/${due(d.month)}/${d.year} alle ${due(d.hour)}:${due(d.minute)}';
+  }
+
+  Future<void> _salva(String contenuto, {bool daFuori = false}) async {
+    // Prima di chiedere, si guarda se è un vault: «sostituire?» davanti a un
+    // file qualunque sarebbe una domanda senza senso.
+    if (!sembraUnVault(contenuto)) {
+      setState(() => _errore = 'Il file scelto non è un backup di VaultMind.');
+      return;
+    }
+    if (await esisteVault()) {
+      final modificato = await modificatoInLocale();
+      if (!mounted) return;
+      final procedi = await confermaSovrascrittura(context,
+          modificato: modificato, daFuori: daFuori);
       if (procedi != true) return;
     }
     try {
       await importaVault(contenuto);
+      await _cercaCopie();
       if (!mounted) return;
       setState(() {
         _presente = true;
@@ -330,6 +435,7 @@ class _SchermataSbloccoState extends State<SchermataSblocco> {
           controller: _password,
           focusNode: _fuoco,
           obscureText: true,
+          autofillHints: null, // o Google si offre di salvare la master
           enabled: !_occupato,
           onSubmitted: (_) => _sblocca(),
           decoration: InputDecoration(
@@ -380,6 +486,12 @@ class _SchermataSbloccoState extends State<SchermataSblocco> {
             minimumSize: const Size.fromHeight(0),
           ),
         ),
+        if (_copie.isNotEmpty)
+          TextButton(
+            onPressed: _occupato ? null : _ripristina,
+            child: Text('Torna a un vault precedente',
+                style: TextStyle(color: context.cTenue, fontSize: 13)),
+          ),
       ];
 
   /// Tre strade, e l'ordine conta.

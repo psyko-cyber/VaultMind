@@ -32,7 +32,9 @@ numero (`#5`), e la voce 5 dell'uno non è la voce 5 dell'altro. Al **primo**
 sync con un telefono (`primo=True`), quindi:
 
   - due voci con lo stesso `#n` e titolo diverso si tengono **tutte e due**
-    (quella del telefono prende un uid nuovo);
+    (quella del telefono prende un uid nuovo, ricavato dal suo contenuto: se la
+    WiFi cade prima che il telefono lo adotti, al tentativo dopo è lo stesso.
+    Con un uid casuale ogni caduta aggiungeva da capo tutte le voci);
   - una lapide con un `#n` non cancella la voce viva dell'altro lato.
 
 Un doppione si cancella a mano; una password sparita non torna.
@@ -53,6 +55,10 @@ from dataclasses import dataclass, field, replace
 from typing import Dict, List, Optional, Tuple
 
 from .crypto_store import Credential, pota_lapidi, uid_derivato
+
+
+#: Fisso per sempre: cambiarlo ridarebbe uid diversi alle stesse voci.
+_SPAZIO_UID = uuid.UUID("5b0f6a52-3a1e-4d0c-9d55-7f6c1f2e8a40")
 
 
 @dataclass
@@ -100,7 +106,8 @@ def fondi(pc: Istantanea, tel: Istantanea,
     for c in tel.entries:
         altra = pc_vive.get(c.uid)
         if primo and _numerata(c.uid) and altra is not None and altra.title != c.title:
-            c = replace(c, uid=uuid.uuid4().hex)   # vedi «Due vault diversi»
+            # vedi «Due vault diversi»
+            c = replace(c, uid=uuid.uuid5(_SPAZIO_UID, contenuto(c)).hex)
         tel_lista.append(c)
     tel_vive: Dict[str, Credential] = {c.uid: c for c in tel_lista}
     pc_morte = {t["uid"]: t for t in map(_lapide, pc.tombstones) if t["uid"]}

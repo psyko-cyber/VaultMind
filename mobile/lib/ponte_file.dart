@@ -62,15 +62,28 @@ Future<String?> fileDaApertura() async {
   }
 }
 
-/// Avvisa quando arriva un file mentre l'app è già aperta.
-void inAscoltoDiFile(void Function(String contenuto) quando) {
+/// Avvisa quando arriva un file mentre l'app è già aperta. Il contenuto si
+/// prende con [fileDaApertura], così esiste una strada sola e si consuma una
+/// volta sola.
+void inAscoltoDiFile(void Function() quando) {
   if (kIsWeb) return;
   _canale.setMethodCallHandler((chiamata) async {
-    if (chiamata.method == 'fileRicevuto' && chiamata.arguments is String) {
-      quando(chiamata.arguments as String);
-    }
+    if (chiamata.method == 'fileRicevuto') quando();
     return null;
   });
+}
+
+/// Copia un segreto e lo toglie dagli appunti dopo [secondi], anche con l'app
+/// in secondo piano: lo fa Android, vedi `Appunti.kt`. Solo sul telefono.
+Future<bool> copiaSegretoAndroid(String testo, {int secondi = 45}) async =>
+    await _canale.invokeMethod<bool>(
+        'copiaSegreto', {'testo': testo, 'secondi': secondi}) ??
+    false;
+
+/// Da chiamare quando si copia qualcosa che NON è un segreto: quello di prima
+/// negli appunti non c'è più, e lo svuotamento in attesa toglierebbe questo.
+Future<void> nienteDaSvuotare() async {
+  if (!kIsWeb) await _canale.invokeMethod<void>('nienteDaSvuotare');
 }
 
 /// Apre un indirizzo nel browser. Solo `http`/`https`: il filtro sta anche

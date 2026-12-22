@@ -18,7 +18,9 @@ import os
 import socket
 import sys
 import threading
+import time
 import unittest
+from unittest import mock
 
 _QUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(_QUI), "VaultMind_Windows"))
@@ -109,6 +111,27 @@ class TestCollegamento(unittest.TestCase):
                 _, c = self._prova(lambda _r, b=byte: b)
                 with self.assertRaises(rete.Rifiutato):
                     c.ricevi()
+
+    def test_senza_chiave_una_riga_corta_e_poco_tempo(self):
+        _, c = self._prova(lambda _r: b" " * (rete.MAX_SENZA_CHIAVE + 300_000))
+        with self.assertRaises(rete.Rifiutato) as e:
+            c.ricevi()
+        self.assertEqual("protocollo", e.exception.motivo)
+
+        # Il tempo vale per la riga intera, non per ogni pezzetto.
+        def goccia(_r):
+            time.sleep(0.2)
+            return b" "
+        with mock.patch.object(rete, "ATTESA_RISPOSTA_S", 0.1):
+            _, c = self._prova(goccia)
+            with self.assertRaises(rete.NonRaggiungibile):
+                c.ricevi()
+
+    def test_con_la_chiave_passa_un_vault_grande(self):
+        grande = "x" * (rete.MAX_SENZA_CHIAVE * 3)
+        _, c = self._prova(lambda _r: _cifrata({"t": "a"}) + _cifrata({"t": grande}))
+        self.assertEqual(c.ricevi(), {"t": "a"})
+        self.assertEqual(c.ricevi(), {"t": grande})
 
     def test_nessuno_in_ascolto(self):
         s = socket.socket()

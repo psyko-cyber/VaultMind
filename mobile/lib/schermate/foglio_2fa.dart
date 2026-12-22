@@ -23,7 +23,6 @@ import '../ponte_file.dart';
 import '../sessione.dart';
 import '../tema.dart';
 import '../totp.dart';
-import '../vault.dart';
 
 /// Apre il foglio e restituisce il secret letto, o `null` se si chiude senza.
 ///
@@ -163,13 +162,8 @@ class _Foglio2FAState extends State<_Foglio2FA> {
             'Google Authenticator.',
       };
 
-  /// Import in blocco da un QR di esportazione.
-  ///
-  /// Per ogni conto: se nel vault c'è già una voce con quel nome ci **aggiunge**
-  /// il secret, altrimenti ne crea una nuova. Senza l'accorpamento, chi ha già
-  /// "Epic Games" con utente e password si ritroverebbe una seconda voce spoglia
-  /// con dentro solo la 2FA, e due voci per lo stesso servizio sono peggio di
-  /// nessuna.
+  /// Import in blocco da un QR di esportazione. Quale secret va in quale voce,
+  /// e cosa succede nel dubbio, sta in `Sessione.aggiungiOtp`.
   Future<void> _importaTutti() async {
     final sessione = widget.sessione;
     if (sessione == null) return;
@@ -177,69 +171,23 @@ class _Foglio2FAState extends State<_Foglio2FA> {
       _occupato = true;
       _errore = null;
     });
-
-    var accorpati = 0, creati = 0, saltati = 0;
-    for (final d in _daScegliere) {
-      if (!d.standard) {
-        // Non si importa in silenzio una 2FA che darà codici sempre
-        // rifiutati: in blocco non si può nemmeno chiedere venti volte.
-        saltati++;
-        continue;
-      }
-      try {
-        final esistente = _voceChiamata(sessione.vault, d);
-        if (esistente != null) {
-          final campi = [
-            ...esistente.fields.where((c) => !etichettaSembraOtp(c.label)),
-            Campo('OTP (2FA)', d.secret),
-          ];
-          await sessione.modificaVoce(
-            esistente.id,
-            titolo: esistente.title,
-            campi: campi,
-            tags: esistente.tags,
-            critica: esistente.critical,
-            categoria: esistente.categoria,
-          );
-          accorpati++;
-        } else {
-          await sessione.aggiungiVoce(
-            titolo: d.titoloProposto.isEmpty ? 'Account 2FA' : d.titoloProposto,
-            campi: [Campo('OTP (2FA)', d.secret)],
-          );
-          creati++;
-        }
-      } catch (_) {
-        saltati++;
-      }
+    try {
+      final r = await sessione.aggiungiOtp(_daScegliere);
+      if (!mounted) return;
+      setState(() {
+        _daScegliere = const [];
+        _fatto = [
+          if (r.accorpati > 0) '${r.accorpati} aggiunti a voci che c\'erano già',
+          if (r.creati > 0) '${r.creati} salvati come voci nuove',
+          if (r.gia > 0) '${r.gia} c\'erano già',
+          if (r.saltati > 0) '${r.saltati} saltati perché fuori standard',
+        ].join(', ');
+      });
+    } catch (_) {
+      _di('Non è stato possibile salvare: nessun conto è stato importato.');
+    } finally {
+      if (mounted) setState(() => _occupato = false);
     }
-
-    if (!mounted) return;
-    setState(() {
-      _occupato = false;
-      _daScegliere = const [];
-      _fatto = [
-        if (accorpati > 0) '$accorpati aggiunti a voci che c\'erano già',
-        if (creati > 0) '$creati salvati come voci nuove',
-        if (saltati > 0) '$saltati saltati perché fuori standard',
-      ].join(', ');
-    });
-  }
-
-  /// La voce del vault che parla dello stesso servizio, se c'è.
-  ///
-  /// Si guarda il titolo e basta: è quello che una persona riconosce, ed è
-  /// l'unica cosa che i due lati hanno davvero in comune.
-  Credenziale? _voceChiamata(Vault vault, DatiOtp d) {
-    final chiavi = [d.issuer, d.nome, d.titoloProposto]
-        .map((s) => s.trim().toLowerCase())
-        .where((s) => s.length >= 3)
-        .toList();
-    for (final c in vault.credenziali) {
-      final titolo = c.title.toLowerCase();
-      if (chiavi.any((k) => titolo == k || titolo.contains(k))) return c;
-    }
-    return null;
   }
 
   /// Un secret con cifre o periodo diversi dallo standard produrrebbe codici
@@ -373,6 +321,10 @@ class _Foglio2FAState extends State<_Foglio2FA> {
                   isDense: true,
                 ),
                 style: const TextStyle(fontFamily: 'JetBrains Mono', fontSize: 13),
+                enableSuggestions: false, // è un segreto: vedi modulo_voce.dart
+                autocorrect: false,
+                enableIMEPersonalizedLearning: false,
+                autofillHints: null,
                 onSubmitted: (_) => _daTesto(),
               ),
               const SizedBox(height: 10),

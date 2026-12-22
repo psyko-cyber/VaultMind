@@ -12,6 +12,8 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
+import 'vault.dart';
+
 /// Etichette che indicano un campo "secret TOTP" (la chiave, non il codice).
 /// Stessa euristica di `totp.py`, compreso l'esclusione di "autore": senza,
 /// un campo "Autore" verrebbe scambiato per un secret di autenticazione.
@@ -23,6 +25,66 @@ bool etichettaSembraOtp(String label) {
     'one time', 'one-time', 'secret',
   ];
   return indizi.any(l.contains);
+}
+
+/// Etichette il cui valore è un segreto: si mostrano a pallini finché non si
+/// tocca l'occhio. Un vault aperto in metropolitana non deve stampare le
+/// password sullo schermo.
+///
+/// La stessa del PC (`SEGRETO` in index.html): meglio un pallino di troppo
+/// che un CVV in chiaro. Prima mancavano cvv, seed e i codici di recupero.
+final segreto = RegExp(
+    r'pass|pwd|pin|secret|segret|chiave|key|token|codice|code|puk|puc|cvv|cvc|seed|recovery|recupero',
+    caseSensitive: false);
+
+final _conto = RegExp(r'utente|user|e-?mail|login|account', caseSensitive: false);
+
+/// A quale voce appartiene una 2FA letta da un QR, o `null` se serve una voce
+/// nuova. Gemella di `vocePerOtp` in index.html: stessi casi in
+/// `tests/vettore/otp_abbina.json`.
+///
+/// Nel dubbio è `null`. Fino alla 7.4 bastava che il nome somigliasse: con due
+/// conti Google nel QR il secondo secret **sostituiva** il primo, e chi poi
+/// svuotava l'autenticatore restava fuori dal conto (pentest del 22/12/2026).
+/// Due voci per lo stesso servizio si uniscono a mano; un secret perso no.
+Credenziale? vocePerOtp(List<Credenziale> voci, String issuer, String nome) {
+  String n(String s) => s.trim().toLowerCase();
+  final ente = n(issuer);
+  var conto = n(nome);
+  if (ente.isNotEmpty && conto.startsWith('$ente:')) {
+    conto = conto.substring(ente.length + 1).trim();
+  }
+  bool stesso(String a, String b) =>
+      a == b || a.startsWith('$b@') || b.startsWith('$a@');
+
+  final buone = voci.where((c) {
+    if (c.fields.any((f) => etichettaSembraOtp(f.label) && n(f.value).isNotEmpty)) {
+      return false; // ne ha già una
+    }
+    final titolo = n(c.title);
+    final utente = c.fields
+            .where((f) =>
+                _conto.hasMatch(f.label) &&
+                !segreto.hasMatch(f.label) &&
+                n(f.value).isNotEmpty)
+            .map((f) => n(f.value))
+            .firstOrNull ??
+        '';
+    if (utente.isNotEmpty && conto.isNotEmpty && !stesso(utente, conto)) {
+      return false; // è un altro conto
+    }
+    if (titolo.isNotEmpty &&
+        (titolo == (ente.isNotEmpty ? ente : conto) ||
+            (ente.isNotEmpty && titolo == '$ente ($conto)'))) {
+      return true;
+    }
+    return ente.length >= 3 &&
+        titolo.contains(ente) &&
+        utente.isNotEmpty &&
+        conto.isNotEmpty &&
+        stesso(utente, conto);
+  }).toList();
+  return buone.length == 1 ? buone.first : null;
 }
 
 class CodiceOtp {

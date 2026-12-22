@@ -126,6 +126,7 @@ class _SchermataNuovoVaultState extends State<SchermataNuovoVault> {
               TextField(
                 controller: _password,
                 obscureText: true,
+                autofillHints: null, // o Google si offre di salvarla
                 autofocus: true,
                 enabled: !_occupato,
                 textInputAction: TextInputAction.next,
@@ -139,6 +140,7 @@ class _SchermataNuovoVaultState extends State<SchermataNuovoVault> {
               TextField(
                 controller: _conferma,
                 obscureText: true,
+                autofillHints: null,
                 enabled: !_occupato,
                 onSubmitted: (_) => _crea(),
                 decoration: InputDecoration(

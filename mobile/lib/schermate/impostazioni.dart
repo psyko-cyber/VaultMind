@@ -26,7 +26,7 @@ import 'foglio_generatore.dart';
 import 'importa_csv.dart';
 import 'modulo_voce.dart';
 import 'scheda_voce.dart'
-    show avvisoAppunti, copiaNegliAppunti, copiaRifiutata, svuotaDopo;
+    show avvisoAppunti, copiaNegliAppunti, copiaRifiutata;
 import 'sincronizza.dart';
 import '../icone.dart';
 import '../interruttore.dart';
@@ -395,7 +395,6 @@ class _SchermataImpostazioniState extends State<SchermataImpostazioni> {
     }
 
     final ok = await copiaNegliAppunti(scelta.password);
-    if (ok) svuotaDopo(scelta.password);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(ok ? 'Password copiata — $avvisoAppunti' : copiaRifiutata),
@@ -428,16 +427,33 @@ class _SchermataImpostazioniState extends State<SchermataImpostazioni> {
   Future<void> _reimporta() async {
     // Da quando il telefono scrive, un backup che arriva da fuori può
     // cancellare lavoro fatto qui: si chiede prima. Vedi dialoghi.dart.
-    if (await modificatoInLocale()) {
-      if (!mounted) return;
-      final procedi = await confermaSovrascrittura(context);
-      if (procedi != true) return;
-    }
+    final modificato = await modificatoInLocale();
     if (!mounted) return;
+    final procedi = await confermaSovrascrittura(context, modificato: modificato);
+    if (procedi != true || !mounted) return;
     final contenuto = await scegliFile();
     if (contenuto == null) return;
     try {
-      await importaVault(contenuto);
+      if (!sembraUnVault(contenuto)) {
+        throw const FormatException('Il file scelto non è un backup di VaultMind.');
+      }
+      // Prima si chiude la sessione: un sync a metà riscriverebbe il vault
+      // vecchio sopra quello appena importato.
+      await widget.sessione.chiudi();
+      try {
+        await importaVault(contenuto);
+      } on FormatException {
+        rethrow;
+      } catch (_) {
+        // Memoria piena: il vault di prima è intatto, ma la sessione è ormai
+        // chiusa e rifiuterebbe ogni modifica. Si torna allo sblocco.
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Import non riuscito: il vault è rimasto quello di prima.')));
+        Navigator.of(context).popUntil((r) => r.isFirst);
+        Navigator.of(context).pushReplacementNamed('/');
+        return;
+      }
       if (!mounted) return;
       // Il vault è cambiato: la chiave dell'impronta non lo apre più.
       await improntaDisattiva();
@@ -477,10 +493,15 @@ class _SchermataImpostazioniState extends State<SchermataImpostazioni> {
       ),
     );
     if (sicuro != true) return;
+    // La sessione si chiude PRIMA, e poi si torna all'inizio: fino alla 7.4
+    // restava aperta, e la modifica o il sync successivo riscriveva da capo il
+    // vault appena eliminato.
+    await widget.sessione.chiudi();
     await eliminaVault();
     await improntaDisattiva();
     if (!mounted) return;
     Navigator.of(context).popUntil((r) => r.isFirst);
+    Navigator.of(context).pushReplacementNamed('/');
   }
 }
 

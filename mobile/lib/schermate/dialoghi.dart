@@ -62,17 +62,26 @@ Future<void> proponiImpronta(BuildContext context, Uint8List chiave) async {
 /// categorie assegnate e voci aggiunte qui. Finché il sync non esiste
 /// (TODO §2) è l'unico modo in cui si perde davvero del lavoro, e un avviso
 /// costa un tocco.
-Future<bool?> confermaSovrascrittura(BuildContext context) => showDialog<bool>(
+///
+/// Dal 22/12/2026 si chiede **sempre**, quando un vault c'è già: con «Apri con
+/// VaultMind» bastava toccare un allegato mandato da chiunque per trovarsi un
+/// altro vault al posto del proprio. [daFuori] dice che è arrivato così.
+Future<bool?> confermaSovrascrittura(BuildContext context,
+        {required bool modificato, bool daFuori = false}) =>
+    showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
         backgroundColor: c.cPannello,
         title: const Text('Sostituire il vault di questo telefono?'),
-        content: const Text(
-          'Il vault qui è stato modificato dopo l\'ultimo import: voci o '
-          'categorie che hai sistemato sul telefono e che nel backup non ci sono.\n\n'
-          'Importando questo backup vengono sostituite. Una copia di quello '
-          'attuale viene comunque conservata sul telefono.',
-          style: TextStyle(fontSize: 13, height: 1.5),
+        content: Text(
+          '${daFuori ? 'Un\'altra app ha aperto un backup con VaultMind. Se non sei '
+              'stato tu, o non sai da chi arriva, annulla.\n\n' : ''}'
+          '${modificato ? 'Il vault qui è stato modificato dopo l\'ultimo import: voci o '
+              'categorie che hai sistemato sul telefono e che nel backup potrebbero '
+              'non esserci.\n\n' : ''}'
+          'Il backup prende il posto di tutte le voci di questo telefono. Una '
+          'copia del vault attuale resta qui, e si rimette dalla schermata di sblocco.',
+          style: const TextStyle(fontSize: 13, height: 1.5),
         ),
         actions: [
           TextButton(

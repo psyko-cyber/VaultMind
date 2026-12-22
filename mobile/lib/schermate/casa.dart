@@ -206,6 +206,8 @@ class _SchermataCasaState extends State<SchermataCasa>
   void _blocca() {
     if (!mounted) return;
     _sync.ferma();   // prima la porta, poi la chiave
+    // Un salvataggio già in fila finisce; un sync arrivato adesso no.
+    widget.sessione.chiudi();
     // Le voci decifrate se ne vanno insieme a questa schermata, e con loro la
     // chiave: dopo il blocco in memoria non resta niente di apribile.
     Navigator.of(context).popUntil((r) => r.isFirst);

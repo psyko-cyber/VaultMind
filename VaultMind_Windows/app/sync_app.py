@@ -40,7 +40,7 @@ import time
 from typing import Callable, Dict, List, Optional, Tuple
 
 from . import merge, qr, sync_net, sync_protocol as sp
-from .crypto_store import Credential, VaultStore, _clean_categories
+from .crypto_store import Credential, VaultStore, _clean_categories, uid_derivato
 
 #: Ogni quanto si chiama un telefono che risponde.
 INTERVALLO_S = 5.0
@@ -67,6 +67,45 @@ def _nome_predefinito() -> str:
     return f"PC {h}"[:40]
 
 
+#: Il limite di Dart sul web e di JSON: oltre, un numero cambia da solo.
+_MASSIMO = 2 ** 53
+
+
+def _numero(x) -> bool:
+    return isinstance(x, int) and not isinstance(x, bool) and 0 <= x <= _MASSIMO
+
+
+def controlla_voci(voci, lapidi) -> None:
+    """Le voci mandate dal telefono hanno la forma giusta? Solleva se no.
+
+    Un tag che è un numero invece di un testo entrava nel vault, e da lì
+    fermava la ricerca e perfino lo sblocco, a ogni apertura (pentest del
+    22/12/2026). L'app vera non lo fa; una versione futura con un difetto
+    potrebbe. Le chiavi sconosciute passano: vanno conservate.
+    """
+    def testo(d, *chiavi):
+        return all(isinstance(d.get(k, ""), str) for k in chiavi)
+
+    uid = set()
+    for v in voci:
+        if not (isinstance(v, dict) and _numero(v.get("id")) and v["id"] > 0
+                and isinstance(v.get("title"), str) and testo(v, "uid", "category")
+                and all(_numero(v.get(k, 1)) for k in ("rev", "mod"))
+                and all(isinstance(t, str) for t in v.get("tags", []))
+                and all(isinstance(f, dict) and testo(f, "label", "value")
+                        for f in v.get("fields", []))):
+            raise ValueError("voce di forma sbagliata")
+        uid.add(v.get("uid") or uid_derivato(v["id"]))
+    if len(uid) != len(voci):
+        # Nella fusione ne resterebbe una sola. (Due `id` uguali con uid diversi
+        # invece vanno bene: li rinumera merge.py.)
+        raise ValueError("due voci con lo stesso uid")
+    for t in lapidi:
+        if not (isinstance(t, dict) and testo(t, "uid")
+                and all(_numero(t.get(k, 1)) for k in ("rev", "mod"))):
+            raise ValueError("cancellazione di forma sbagliata")
+
+
 class SyncApp:
     """Il sync di questo PC. Uno solo per processo."""
 
@@ -76,10 +115,14 @@ class SyncApp:
                  porta: int = sync_net.PORTA_SYNC,
                  dopo_fusione: Optional[Callable[[], None]] = None,
                  reti: Optional[Callable[[], List[List[str]]]] = None,
-                 automatico: bool = True):
+                 automatico: bool = True,
+                 lucchetto_impostazioni=None):
         self._store_di = store_di
         self._leggi = leggi_impostazioni
         self._salva = salva_impostazioni
+        #: Lo stesso del server: leggere, cambiare e riscrivere le impostazioni
+        #: è un'operazione sola, o due fili se le cancellano a vicenda.
+        self._impostazioni = lucchetto_impostazioni or threading.RLock()
         #: Chiamata quando il sync ha cambiato il vault: il server rifà
         #: l'indice della ricerca, altrimenti una voce arrivata dal telefono
         #: c'è ma la chat non la trova.
@@ -93,6 +136,15 @@ class SyncApp:
         self._automatico = automatico
 
         self._lucchetto = threading.RLock()   # un giro alla volta
+        #: Per accendere e spegnere, separato apposta da quello del giro: lo
+        #: sblocco del vault chiama `avvia()`, e non deve aspettare un
+        #: telefono (o chi si finge tale) che non finisce di rispondere.
+        self._interruttore = threading.RLock()
+        #: Il collegamento in corso, per poterlo chiudere da fuori.
+        self._aperto: Optional[sync_net.Collegamento] = None
+        #: Quante volte si è chiesto di chiuderlo: chi stava ancora
+        #: collegandosi se ne accorge appena ha finito (vedi `_prova`).
+        self._interruzioni = 0
         self._sveglia = threading.Event()
         #: Uno per filo: un filo vecchio che sta finendo uno scambio non deve
         #: ripartire quando se ne avvia uno nuovo.
@@ -120,6 +172,10 @@ class SyncApp:
     # ----------------------------------------------------------- impostazioni
 
     def _sez(self) -> dict:
+        with self._impostazioni:
+            return self._sez_dentro()
+
+    def _sez_dentro(self) -> dict:
         s = self._leggi()
         sync = dict(s.get("sync") or {})
         cambiato = False
@@ -146,18 +202,20 @@ class SyncApp:
         return sync
 
     def _scrivi_sez(self, sync: dict) -> None:
-        s = self._leggi()
-        s["sync"] = sync
-        self._salva(s)
+        with self._impostazioni:
+            s = self._leggi()
+            s["sync"] = sync
+            self._salva(s)
 
     def _aggiorna_telefono(self, tid: str, **campi) -> None:
-        sync = self._sez()
-        t = dict(sync["telefoni"].get(tid) or {})
-        if all(t.get(k) == v for k, v in campi.items()):
-            return   # già così: niente riscrittura delle impostazioni
-        t.update(campi)
-        sync["telefoni"][tid] = t
-        self._scrivi_sez(sync)
+        with self._impostazioni:
+            sync = self._sez()
+            t = dict(sync["telefoni"].get(tid) or {})
+            if all(t.get(k) == v for k, v in campi.items()):
+                return   # già così: niente riscrittura delle impostazioni
+            t.update(campi)
+            sync["telefoni"][tid] = t
+            self._scrivi_sez(sync)
 
     @property
     def id_dispositivo(self) -> str:
@@ -172,12 +230,13 @@ class SyncApp:
         return bool(self._sez().get("acceso", True))
 
     def imposta(self, nome: Optional[str] = None, acceso: Optional[bool] = None) -> dict:
-        sync = self._sez()
-        if nome is not None and nome.strip():
-            sync["nome"] = " ".join(nome.split())[:40]
-        if acceso is not None:
-            sync["acceso"] = bool(acceso)
-        self._scrivi_sez(sync)
+        with self._impostazioni:
+            sync = self._sez()
+            if nome is not None and nome.strip():
+                sync["nome"] = " ".join(nome.split())[:40]
+            if acceso is not None:
+                sync["acceso"] = bool(acceso)
+            self._scrivi_sez(sync)
         # Spegnerlo deve fermarlo subito: chi lo spegne di solito è preoccupato.
         if self.acceso:
             self.avvia()
@@ -234,15 +293,17 @@ class SyncApp:
         store = self._store()
         if store is None:
             return False
+        self._interrompi()   # chi scollega non aspetta lo scambio in corso
         with self._lucchetto:
             grezzi = store.radice(RADICE)
             if not isinstance(grezzi, dict) or tid not in grezzi:
                 return False
             grezzi = {k: v for k, v in grezzi.items() if k != tid}
             store.imposta_radice(RADICE, grezzi or None)
-            sync = self._sez()
-            sync["telefoni"].pop(tid, None)
-            self._scrivi_sez(sync)
+            with self._impostazioni:
+                sync = self._sez()
+                sync["telefoni"].pop(tid, None)
+                self._scrivi_sez(sync)
             self._visti.pop(tid, None)
             self._esiti.pop(tid, None)
         return True
@@ -283,7 +344,7 @@ class SyncApp:
     def avvia(self) -> bool:
         """Fa partire il giro. Da chiamare dopo lo sblocco; ripeterlo non fa
         danni. Il PC non apre nessuna porta: chiama e basta."""
-        with self._lucchetto:
+        with self._interruttore:
             if not self.acceso or self._store() is None:
                 return False
             if not self._automatico:
@@ -296,10 +357,21 @@ class SyncApp:
             self._filo.start()
             return True
 
+    def _interrompi(self) -> None:
+        self._interruzioni += 1   # prima di leggere `_aperto`, non dopo
+        c = self._aperto
+        if c is not None:
+            c.chiudi()
+
     def ferma(self) -> None:
         """Ferma il giro. Da chiamare quando il vault si blocca."""
+        with self._interruttore:
+            self._ferma()
+
+    def _ferma(self) -> None:
         self._fermo.set()
         self._sveglia.set()
+        self._interrompi()
         if self._rinvio is not None:
             self._rinvio.cancel()
             self._rinvio = None
@@ -365,7 +437,15 @@ class SyncApp:
         store = self._store()
         if store is None or not self.acceso:
             return
+        # Se durante QUESTO giro qualcuno spegne il sync o blocca il vault, non
+        # si chiama più nessuno. L'evento si prende adesso: `avvia()` ne mette
+        # uno nuovo, e un giro vecchio non deve credersi riacceso.
+        fermo = self._fermo
+        gia = fermo.is_set()
+        smetti = lambda: (fermo.is_set() and not gia) or self._store() is not store
         with self._lucchetto:
+            if smetti():
+                return
             collegati = self._collegati(store)
             sez = self._sez()["telefoni"]
             reti = self._reti()
@@ -384,6 +464,8 @@ class SyncApp:
                         "messaggio": "Questo PC non è sulla rete in cui ha visto "
                                      "il telefono. Sulla stessa WiFi, premi «Sincronizza»."}
                 mancanti.append(tid)
+            if smetti():
+                return
             attesa = self._attesa
             cerca_nuovo = bool(attesa and not attesa["collegato"]
                                and time.time() <= attesa["scade"])
@@ -399,11 +481,11 @@ class SyncApp:
                 noti = {sync_net.prefisso(str((sez.get(tid) or {}).get("indirizzo")))
                         for tid in mancanti}
                 reti = [r for r in reti if r and sync_net.prefisso(r[0]) in noti]
-            self._cerca(store, collegati, mancanti, cerca_nuovo, reti)
+            self._cerca(store, collegati, mancanti, cerca_nuovo, reti, smetti)
 
     def _cerca(self, store: VaultStore, collegati: Dict[str, dict],
                mancanti: List[str], cerca_nuovo: bool,
-               reti: List[List[str]]) -> None:
+               reti: List[List[str]], smetti: Callable[[], bool]) -> None:
         """Bussa alla porta del sync su `reti` e prova la chiave con chi apre.
 
         In sottofondo `reti` sono solo quelle in cui un telefono che manca è
@@ -413,12 +495,14 @@ class SyncApp:
         """
         for rete in reti:
             for h in sync_net.bussa(rete, self._porta):
+                if smetti():
+                    return
                 if cerca_nuovo and self._attesa:
                     if self._prova(store, h, self._attesa["chiave"], None):
                         cerca_nuovo = False
                         continue
                 for tid in list(mancanti):
-                    if self._prova(store, h, collegati[tid]["chiave"], tid):
+                    if self._prova(store, h, collegati[tid]["chiave"], tid, ricerca=True):
                         mancanti.remove(tid)
                         break
             if not mancanti and not cerca_nuovo:
@@ -431,23 +515,36 @@ class SyncApp:
             self._prossima_ricerca = 0.0
 
     def _prova(self, store: VaultStore, host: str, chiave: bytes,
-               atteso: Optional[str]) -> bool:
+               atteso: Optional[str], ricerca: bool = False) -> bool:
         """Uno scambio con chi risponde a `host`. Vero se era il telefono
         cercato (`atteso`, o un telefono nuovo se `atteso` è None), anche se
-        poi lo scambio non è andato fino in fondo: l'indirizzo è quello."""
+        poi lo scambio non è andato fino in fondo: l'indirizzo è quello.
+
+        `ricerca`: `host` è uno qualunque della rete, non l'ultimo indirizzo
+        noto. Un «non ti conosco» detto da lui non parla del nostro telefono:
+        è l'altro telefono di casa. Prima bastava quello a far smettere di
+        cercare e a consigliare di rifare il QR (pentest del 22/12/2026)."""
+        interruzioni = self._interruzioni
         try:
             with sync_net.Collegamento.apri(host, self._porta, chiave) as c:
-                return self._scambio(store, c, host, chiave, atteso)
+                self._aperto = c
+                try:
+                    if self._interruzioni != interruzioni:
+                        return False   # fermato mentre ci si collegava
+                    return self._scambio(store, c, host, chiave, atteso)
+                finally:
+                    self._aperto = None
         except sync_net.Rifiutato as exc:
-            if atteso and exc.motivo == "pc":
+            if atteso and exc.motivo == "pc" and not ricerca:
+                # Potrebbe aver scollegato questo PC, o potrebbe esserci un
+                # altro al suo indirizzo: lo si dice, e intanto si cerca.
                 self._esiti[atteso] = {
                     "esito": "sconosciuto",
                     "messaggio": "Il telefono non riconosce più questo PC: "
                                  "scollegalo qui e ricollegalo col QR."}
-                return True
             return False
         except sync_net.NonRaggiungibile:
-            if atteso:
+            if atteso and not ricerca:
                 self._esiti[atteso] = {
                     "esito": "assente",
                     "messaggio": "Non risponde: apri VaultMind sul telefono, "
@@ -498,6 +595,7 @@ class SyncApp:
         manda({"t": "dammi"})
         v = ricevi("vault")
         try:
+            controlla_voci(v["voci"], v.get("lapidi") or [])
             tel = merge.Istantanea(
                 entries=[Credential.from_dict(x) for x in v["voci"]],
                 tombstones=[dict(t) for t in v.get("lapidi") or []],
@@ -518,10 +616,12 @@ class SyncApp:
         risultato = merge.Istantanea(f.entries, f.tombstones, f.categories)
 
         cambiato_pc = not merge.uguali(risultato, pc)
+        mie = prima
         if cambiato_pc:
-            if store.scritture != prima:
+            mie = store.applica_fusione(f.entries, f.tombstones, f.categories,
+                                        se_scritture=prima)
+            if mie is None:
                 return True   # hai salvato qualcosa nel frattempo: si rifà al giro dopo
-            store.applica_fusione(f.entries, f.tombstones, f.categories)
             self.revisione += 1
 
         finale: Optional[str] = gettone
@@ -537,7 +637,10 @@ class SyncApp:
 
         adesso = int(time.time())
         if finale:
-            self._visti[tid] = (finale, (id(store), store.scritture))
+            # `mie` e non `store.scritture`: ciò che l'utente ha salvato mentre
+            # il telefono adottava il risultato il telefono non l'ha visto, e
+            # il giro dopo deve accorgersene.
+            self._visti[tid] = (finale, (id(store), mie))
             self._aggiorna_telefono(tid, quando=adesso, categorie=f.categories)
         else:
             # Il telefono è cambiato mentre si fondeva: si riprova fra poco.

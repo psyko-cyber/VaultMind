@@ -105,6 +105,12 @@ INTERVALLO_ORE = 12
 RINVIO_ORE = 20
 
 
+class NonFidata(IOError):
+    """La release non dimostra di essere nostra. Diversa da un download
+    andato male: lì si può provare a mano dalla pagina, qui è proprio la pagina
+    a non essere affidabile (pentest del 22/12/2026)."""
+
+
 def ora_ms() -> int:
     return int(time.time() * 1000)
 
@@ -169,6 +175,22 @@ def sha_atteso(sums: str, nome: str) -> Optional[str]:
         m = re.match(r"^([0-9a-fA-F]{64})\s+\*?(.+)$", riga.strip())
         if m and m.group(2).strip() == nome:
             return m.group(1).lower()
+    return None
+
+
+def versione_firmata(sums: str) -> Optional[str]:
+    """La versione scritta DENTRO il file firmato (`# VaultMind 7.5`).
+
+    La firma dice «questo setup l'ha fatto Luca», non «è l'ultimo»: chi ruba
+    l'account GitHub può ripubblicare un setup vecchio con le sue impronte e la
+    sua firma, tutte vere, chiamando la release «99.0», e riportare tutti a una
+    versione con falle già corrette (pentest del 22/12/2026). Con il numero
+    sotto la firma, la release deve dire la verità. Le app fino alla 7.4
+    saltano questa riga, quindi continuano ad aggiornarsi."""
+    for riga in (sums or "").splitlines():
+        m = re.match(r"^#\s*VaultMind\s+(\d+(?:\.\d+)*)\s*$", riga.strip())
+        if m:
+            return m.group(1)
     return None
 
 
@@ -277,7 +299,8 @@ def scarica(info: dict, su_progresso: Optional[Callable[[float], None]] = None) 
     if not url:
         raise ValueError("Questa release non ha il setup di Windows.")
     if not installabile(info):
-        raise ValueError("Questa release non è firmata: scaricala dalla pagina.")
+        raise NonFidata("Questa release non porta la firma di VaultMind: non installarla, "
+                        "nemmeno a mano.")
     pulisci()
     os.makedirs(cartella(), exist_ok=True)
     percorso = os.path.join(cartella(), NOME_SETUP)
@@ -314,12 +337,20 @@ def scarica(info: dict, su_progresso: Optional[Callable[[float], None]] = None) 
         # Prima la firma, poi l'impronta: un'impronta che non è nostra non
         # vale niente, anche se combacia.
         if not firma_valida(somme, firma):
-            raise IOError("La firma della release non è quella di VaultMind: non installo.")
+            raise NonFidata("La firma della release non è quella di VaultMind: non installarla, "
+                            "nemmeno a mano.")
+        firmata = versione_firmata(somme.decode("utf-8", "replace"))
+        dichiarata = str(info.get("versione") or "")
+        if (not firmata or piu_recente(firmata, dichiarata) or piu_recente(dichiarata, firmata)
+                or not piu_recente(firmata, __version__)):
+            raise NonFidata(f"La release dice di essere la {dichiarata or '?'}, ma il file firmato "
+                            f"dice {firmata or 'niente'}: non installarla, nemmeno a mano.")
         atteso = sha_atteso(somme.decode("utf-8", "replace"), NOME_SETUP)
         if not atteso:
             raise IOError("La release non pubblica lo SHA-256 del setup: niente da verificare.")
         if h.hexdigest() != atteso:
-            raise IOError("Il file scaricato non corrisponde allo SHA-256 della release.")
+            raise NonFidata("Il file scaricato non è quello firmato da VaultMind. Riprova più "
+                            "tardi; se succede ancora non installarlo a mano.")
         return percorso
     except Exception:
         pulisci()

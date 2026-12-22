@@ -552,10 +552,10 @@ class TestScritturaAtomica(BaseVault):
         s2.unlock(MASTER)
         self.assertEqual(3, len(s2.entries), "le 3 voci originali si aprono ancora")
 
-    def test_crash_durante_la_serializzazione(self):
+    def test_disco_pieno_a_meta_scrittura(self):
         s = self.vault_con_voci()
         prima = self.byte_del_file()
-        with mock.patch("app.crypto_store.json.dump",
+        with mock.patch("app.crypto_store.os.fsync",
                         side_effect=OSError("disco pieno")):
             with self.assertRaises(OSError):
                 s.add("Mai salvata", [{"label": "p", "value": "x"}], [])

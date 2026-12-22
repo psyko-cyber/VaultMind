@@ -60,7 +60,7 @@ class SchermataVoce extends StatelessWidget {
     );
     if (ok != true || !context.mounted) return;
     try {
-      await sessione.eliminaVoce(c.id);
+      await sessione.eliminaVoce(c.id, uid: c.uid);
       if (context.mounted) Navigator.of(context).pop();
     } catch (_) {
       if (!context.mounted) return;

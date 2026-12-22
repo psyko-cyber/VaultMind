@@ -1,0 +1,204 @@
+[
+ {
+  "nome": "titolo uguale, voce senza utente",
+  "voci": [
+   {
+    "title": "Epic Games",
+    "fields": [
+     {
+      "label": "Password",
+      "value": "x"
+     }
+    ]
+   }
+  ],
+  "issuer": "Epic Games",
+  "conto": "mario",
+  "atteso": 0
+ },
+ {
+  "nome": "maiuscole e prefisso del servizio nel conto",
+  "voci": [
+   {
+    "title": "github",
+    "fields": [
+     {
+      "label": "Email",
+      "value": "Mario@x.it"
+     }
+    ]
+   }
+  ],
+  "issuer": "GitHub",
+  "conto": "GitHub:mario@x.it",
+  "atteso": 0
+ },
+ {
+  "nome": "due conti dello stesso servizio: il secondo non sostituisce il primo",
+  "voci": [
+   {
+    "title": "Google (mario@gmail.com)",
+    "fields": [
+     {
+      "label": "OTP (2FA)",
+      "value": "AAAA"
+     }
+    ]
+   }
+  ],
+  "issuer": "Google",
+  "conto": "lavoro@gmail.com",
+  "atteso": null
+ },
+ {
+  "nome": "conto con un nome contenuto nel titolo di un altro servizio",
+  "voci": [
+   {
+    "title": "Google (mario@gmail.com)",
+    "fields": [
+     {
+      "label": "Password",
+      "value": "x"
+     }
+    ]
+   }
+  ],
+  "issuer": "GitHub",
+  "conto": "mario",
+  "atteso": null
+ },
+ {
+  "nome": "stesso titolo ma utente diverso",
+  "voci": [
+   {
+    "title": "Google",
+    "fields": [
+     {
+      "label": "Email",
+      "value": "casa@gmail.com"
+     }
+    ]
+   }
+  ],
+  "issuer": "Google",
+  "conto": "lavoro@gmail.com",
+  "atteso": null
+ },
+ {
+  "nome": "fra due voci si sceglie quella dell'utente giusto",
+  "voci": [
+   {
+    "title": "Google",
+    "fields": [
+     {
+      "label": "Email",
+      "value": "casa@gmail.com"
+     }
+    ]
+   },
+   {
+    "title": "Google lavoro",
+    "fields": [
+     {
+      "label": "Email",
+      "value": "lavoro@gmail.com"
+     }
+    ]
+   }
+  ],
+  "issuer": "Google",
+  "conto": "lavoro@gmail.com",
+  "atteso": 1
+ },
+ {
+  "nome": "due voci ugualmente buone: non si sceglie",
+  "voci": [
+   {
+    "title": "Steam",
+    "fields": []
+   },
+   {
+    "title": "Steam",
+    "fields": []
+   }
+  ],
+  "issuer": "Steam",
+  "conto": "",
+  "atteso": null
+ },
+ {
+  "nome": "ha gia' una 2FA: non si tocca",
+  "voci": [
+   {
+    "title": "Steam",
+    "fields": [
+     {
+      "label": "Codice 2FA",
+      "value": "AAAA"
+     }
+    ]
+   }
+  ],
+  "issuer": "Steam",
+  "conto": "",
+  "atteso": null
+ },
+ {
+  "nome": "titolo che contiene il servizio, senza utente",
+  "voci": [
+   {
+    "title": "Amazon Prime mamma",
+    "fields": [
+     {
+      "label": "Password",
+      "value": "x"
+     }
+    ]
+   }
+  ],
+  "issuer": "Amazon",
+  "conto": "io@x.it",
+  "atteso": null
+ },
+ {
+  "nome": "senza servizio vale il conto",
+  "voci": [
+   {
+    "title": "mario@x.it",
+    "fields": []
+   }
+  ],
+  "issuer": "",
+  "conto": "mario@x.it",
+  "atteso": 0
+ },
+ {
+  "nome": "utente senza il dominio",
+  "voci": [
+   {
+    "title": "GitLab",
+    "fields": [
+     {
+      "label": "Utente",
+      "value": "mario"
+     }
+    ]
+   }
+  ],
+  "issuer": "GitLab",
+  "conto": "mario@x.it",
+  "atteso": 0
+ },
+ {
+  "nome": "niente da cui partire",
+  "voci": [
+   {
+    "title": "",
+    "fields": []
+   }
+  ],
+  "issuer": "",
+  "conto": "",
+  "atteso": null
+ }
+]

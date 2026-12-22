@@ -73,15 +73,86 @@ Future<void> creaVault(String contenuto) async {
 /// Senza questo controllo si potrebbe sovrascrivere il vault buono con un
 /// file qualsiasi scelto per sbaglio — e sul telefono i file si scelgono da
 /// elenchi in cui i nomi si somigliano tutti.
+///
+/// Guarda anche le misure, come `controlla_blob` del PC: fino alla 7.4 qui
+/// passava `{"kdf":{"salt":1},"nonce":1,"ciphertext":1}`.
 bool sembraUnVault(String contenuto) {
   try {
-    final j = jsonDecode(contenuto);
-    if (j is! Map) return false;
-    if (j['kdf'] is! Map || (j['kdf'] as Map)['salt'] == null) return false;
-    return j['nonce'] != null && j['ciphertext'] != null;
+    final j = jsonDecode(contenuto) as Map;
+    int misura(Object? b64) => base64.decode(b64 as String).length;
+    return misura((j['kdf'] as Map)['salt']) >= 8 &&
+        misura(j['nonce']) == 12 && // il nonce di GCM
+        misura(j['ciphertext']) >= 16; // almeno il tag
   } catch (_) {
     return false;
   }
+}
+
+const _prefissoCopie = 'vault-precedente-';
+const _prefissoSync = 'vault-sync-';
+
+String _marca(DateTime q) {
+  String d(int n, [int cifre = 2]) => n.toString().padLeft(cifre, '0');
+  return '${q.year}${d(q.month)}${d(q.day)}-'
+      '${d(q.hour)}${d(q.minute)}${d(q.second)}${d(q.millisecond, 3)}';
+}
+
+/// Mette da parte il vault prima che il sync ne prenda il posto, come fa il PC
+/// (`copia_di_sicurezza`): se la fusione fa vincere la versione sbagliata —
+/// basta un PC con l'orologio avanti — quella di qui non resterebbe da
+/// nessuna parte. Una all'ora al massimo, e se ne tengono cinque: con un PC
+/// collegato si adotta a ogni modifica.
+Future<void> copiaPrimaDelSync({DateTime? adesso}) async {
+  final ora = adesso ?? DateTime.now();
+  final mie = (await copiePrecedenti())
+      .where((c) => c.nome.startsWith(_prefissoSync))
+      .toList();
+  if (mie.isNotEmpty) {
+    final eta = ora.difference(mie.first.quando);
+    // `isNegative`: un orologio tornato indietro non deve bloccare le copie.
+    if (!eta.isNegative && eta < const Duration(hours: 1)) return;
+  }
+  final attuale = await leggiDeposito(_vault);
+  if (attuale == null) return;
+  await scriviDeposito('$_prefissoSync${_marca(ora)}.json', attuale);
+  for (final vecchia in mie.skip(4)) {
+    try {
+      await eliminaDeposito(vecchia.nome);
+    } catch (_) {} // una copia in più non è un problema
+  }
+}
+
+/// Una copia messa da parte da [importaVault] o da [copiaPrimaDelSync].
+class CopiaVault {
+  final String nome;
+  final DateTime quando;
+  const CopiaVault(this.nome, this.quando);
+
+  /// Perché esiste, per chi deve scegliere.
+  String get motivo =>
+      nome.startsWith(_prefissoSync) ? 'prima di un sync' : 'prima di un import';
+}
+
+/// Le copie che ci sono, la più recente per prima.
+Future<List<CopiaVault>> copiePrecedenti() async {
+  final forma = RegExp('^(?:$_prefissoCopie|$_prefissoSync)'
+      r'(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)?(\d{3})?\.json$');
+  final copie = <CopiaVault>[];
+  for (final nome in await nomiDeposito()) {
+    final m = forma.firstMatch(nome);
+    if (m == null) continue;
+    int n(int i) => int.parse(m.group(i) ?? '0');
+    copie.add(CopiaVault(nome, DateTime(n(1), n(2), n(3), n(4), n(5), n(6), n(7))));
+  }
+  return copie..sort((a, b) => b.quando.compareTo(a.quando));
+}
+
+/// Rimette al suo posto una copia. È un import come gli altri: anche il vault
+/// di adesso viene messo da parte, quindi si può tornare indietro due volte.
+Future<void> ripristinaCopia(CopiaVault copia) async {
+  final c = await leggiDeposito(copia.nome);
+  if (c == null) throw const FormatException('Quella copia non c\'è più.');
+  await importaVault(c);
 }
 
 /// Salva un backup importato come vault del dispositivo.
@@ -94,14 +165,18 @@ Future<void> importaVault(String contenuto) async {
     throw const FormatException('Il file scelto non è un backup di VaultMind.');
   }
   final attuale = await leggiDeposito(_vault);
+  if (attuale == contenuto) return; // è già lui: niente da mettere da parte
   if (attuale != null) {
-    final quando = DateTime.now();
-    final marca = '${quando.year}'
-        '${quando.month.toString().padLeft(2, '0')}'
-        '${quando.day.toString().padLeft(2, '0')}-'
-        '${quando.hour.toString().padLeft(2, '0')}'
-        '${quando.minute.toString().padLeft(2, '0')}';
-    await scriviDeposito('vault-precedente-$marca.json', attuale);
+    // Coi millesimi, e mai sopra una copia che c'è già: col solo minuto due
+    // import di fila lasciavano come «copia» il primo file importato, e il
+    // vault buono non c'era più da nessuna parte (pentest del 22/12/2026).
+    var quando = DateTime.now();
+    String nome() => '$_prefissoCopie${_marca(quando)}.json';
+
+    while (await esisteDeposito(nome())) {
+      quando = quando.add(const Duration(milliseconds: 1));
+    }
+    await scriviDeposito(nome(), attuale);
   }
   await scriviDeposito(_vault, contenuto);
   // Il vault arriva da fuori: quello che c'era di modificato qui è stato

@@ -1166,7 +1166,7 @@
         </div>
         <div class="set-row">
           <div><div class="lab">Microfono / dettatura <span id="micStatus" class="set-status off">—</span></div>
-            <div class="desc">Input vocale nella barra di ricerca.</div></div>
+            <div class="desc">Input vocale nella barra di ricerca. La voce non esce da questo computer. La prima volta serve il modello vocale (150 MB da huggingface.co): te lo chiede prima.</div></div>
           <div id="swMic" class="sw ctl" role="switch" tabindex="0" aria-checked="false" aria-label="Microfono e dettatura"></div>
         </div>
       </div>
@@ -1230,7 +1230,7 @@
         <h4>Aggiornamenti</h4>
         <div class="set-row">
           <div><div class="lab">Controlla se c'è una versione nuova <span id="setVersione" class="set-status ok">—</span></div>
-            <div class="desc">Una richiesta a GitHub ogni 12 ore, senza nessun dato tuo: il vault non esce da questo computer. Spento, VaultMind non si collega a Internet per nessun motivo.</div></div>
+            <div class="desc">Una richiesta a GitHub ogni 12 ore, senza nessun dato tuo: il vault non esce da questo computer. Spento, VaultMind non si collega a Internet da solo.</div></div>
           <div id="swAgg" class="sw ctl" role="switch" tabindex="0" aria-checked="false" aria-label="Controllo degli aggiornamenti"></div>
         </div>
         <div class="set-row">
@@ -1350,11 +1350,12 @@
     <div id="importStep1">
       <label class="lbl">Incolla qui le credenziali, anche disordinate</label>
       <textarea id="importText" class="field" style="font-family:var(--mono);min-height:160px;resize:vertical" placeholder="Es.&#10;Google-- mario@gmail.com pass: Abc123!&#10;Steam&#10;mario99  Pwd!2024  -> recupero@gmail.com&#10;PIN sblocco: 1234"></textarea>
+      <label id="importMindRiga" class="hint hidden" style="display:flex;gap:8px;align-items:flex-start;cursor:pointer;margin:10px 0"><input id="importMind" type="checkbox" style="margin-top:3px" /><span>Fatti aiutare dall'assistente (Ollama). È più preciso sui testi disordinati, ma riceve <b>tutto il testo, password comprese</b>. Resta su questo computer.</span></label>
       <button id="parseBtn" class="btn pieno-vio" disabled>Analizza</button>
       <div style="display:flex;align-items:center;gap:8px;margin:14px 0 4px"><div style="flex:1;height:1px;background:var(--brd)"></div><span style="font-size:11px;color:var(--t3)">oppure</span><div style="flex:1;height:1px;background:var(--brd)"></div></div>
       <button id="csvBtn" class="btn tratteggiato"><svg class="ic ic-16" aria-hidden="true"><use href="#i-documento"/></svg>Importa da CSV (Bitwarden / 1Password / KeePass)</button>
       <input id="csvFile" type="file" accept=".csv,text/csv" class="hidden" />
-      <p class="hint">Il testo viene analizzato in locale. Se Ollama è attivo l'estrazione è più precisa; altrimenti si usa un parser euristico. Il <b>CSV</b> esportato da un altro password manager viene letto direttamente, senza LLM. <b>Niente viene salvato finché non confermi.</b></p>
+      <p class="hint">Il testo viene analizzato dentro VaultMind. Il <b>CSV</b> esportato da un altro password manager viene letto direttamente, senza LLM. <b>Niente viene salvato finché non confermi.</b></p>
     </div>
     <div id="importStep2" class="hidden">
       <p class="hint" id="importSourceNote" style="margin-top:0"></p>
@@ -1741,7 +1742,7 @@ async function attachTotp(dove, id){
       arco.style.strokeDashoffset=(ANELLO*(1-resto)).toFixed(2);
       w.classList.toggle("scade", cur.remaining<=5);
     };
-    copy.onclick=()=>copiaValore(copy, cur.code, "Codice copiato.", false);
+    copy.onclick=()=>copiaValore(copy, cur.code, "Codice copiato.", true);
     paint(); dove.appendChild(w);
     const tick=setInterval(async()=>{
       if(!document.body.contains(w)){ clearInterval(tick); return; }
@@ -1769,13 +1770,24 @@ async function scriviAppunti(testo){
   let ok=false; try{ ok=document.execCommand("copy"); }catch(e){}
   t.remove(); return ok;
 }
-async function copiaValore(btn, valore, messaggio, svuota){
-  if(!await scriviAppunti(valore)){ avviso("Gli appunti non hanno accettato il testo. Riprova.", true); return; }
+/* Un segreto lo copia il server (/api/appunti): solo un programma, e non una
+   pagina, puo' dire a Windows di non tenerlo nella cronologia (Win+V) e di
+   non mandarlo nel cloud. Lo svuota anche lui, e solo se negli appunti c'e'
+   ancora quello. Se non ci riesce si torna alla copia di prima, con lo spazio
+   dopo 12 secondi: meglio di niente, e la riga lo promette lo stesso. */
+async function copiaSegreto(testo){
+  try{ const {ok,j}=await api("/api/appunti",{testo}); if(ok && j.ok) return true; }catch(e){}
+  if(!await scriviAppunti(testo)) return false;
+  clearTimeout(copiaSegreto._t);
+  copiaSegreto._t=setTimeout(()=>{ scriviAppunti(" "); }, 12000);
+  return true;
+}
+async function copiaValore(btn, valore, messaggio, segreto){
+  if(!await (segreto ? copiaSegreto(valore) : scriviAppunti(valore))){ avviso("Gli appunti non hanno accettato il testo. Riprova.", true); return; }
   btn.innerHTML=ic("spunta"); btn.classList.add("fatto");
   avviso(messaggio || "Copiato negli appunti.");
   clearTimeout(btn._rimetti);
   btn._rimetti=setTimeout(()=>{ btn.innerHTML=ic("copia"); btn.classList.remove("fatto"); }, 2000);
-  if(svuota){ clearTimeout(btn._svuota); btn._svuota=setTimeout(()=>{ scriviAppunti(" "); }, 12000); }
 }
 
 /* Quali campi sono segreti: gli stessi del telefono (`segreto` in
@@ -1960,15 +1972,28 @@ $("#swCritical").addEventListener("click", ()=>{
 
 /* ---- GENERATORE PASSWORD (tutto client-side, crypto-grade) ---- */
 function genPassword(len, up, low, dig, sym){
-  let pool="";
-  if(low) pool+="abcdefghijkmnpqrstuvwxyz";       // niente l/o per leggibilità
-  if(up)  pool+="ABCDEFGHJKLMNPQRSTUVWXYZ";        // niente I/O
-  if(dig) pool+="23456789";                        // niente 0/1
-  if(sym) pool+="!@#$%^&*()-_=+[]{}?";
-  if(!pool) return "";
-  const arr=new Uint32Array(len); crypto.getRandomValues(arr);
-  let out=""; for(let i=0;i<len;i++) out+=pool[arr[i]%pool.length];
-  return out;
+  const classi=[];
+  if(low) classi.push("abcdefghijkmnpqrstuvwxyz");  // niente l/o per leggibilità
+  if(up)  classi.push("ABCDEFGHJKLMNPQRSTUVWXYZ");  // niente I/O
+  if(dig) classi.push("23456789");                  // niente 0/1
+  if(sym) classi.push("!@#$%^&*()-_=+[]{}?");
+  if(!classi.length) return "";
+  // Come `generatore.dart`: prima un carattere per classe, poi il resto da
+  // tutto l'insieme, poi si mescola. Prima una password su dieci usciva senza
+  // cifre, e il sito che le pretende la rifiutava.
+  const tutto=classi.join("");
+  const c=classi.slice(0,len).map(x=>x[aCaso(x.length)]);
+  while(c.length<len) c.push(tutto[aCaso(tutto.length)]);
+  for(let i=c.length-1;i>0;i--){ const j=aCaso(i+1); [c[i],c[j]]=[c[j],c[i]]; }
+  return c.join("");
+}
+/* Un numero fra 0 e n-1, tutti con la stessa probabilità. Il resto della
+   divisione da solo favorirebbe i primi: i valori oltre l'ultimo multiplo di n
+   si buttano e si ripesca. */
+function aCaso(n){
+  const tetto=Math.floor(4294967296/n)*n, a=new Uint32Array(1);
+  do{ crypto.getRandomValues(a); }while(a[0]>=tetto);
+  return a[0]%n;
 }
 function buildGenPop(){
   const pop=$("#genPop"); pop.innerHTML="";
@@ -1994,7 +2019,7 @@ function buildGenPop(){
   };
   pop.querySelectorAll("input").forEach(el=> el.addEventListener("input", regen));
   $("#genRefresh").onclick=regen;
-  $("#genCopy").onclick=async()=>{ try{await navigator.clipboard.writeText($("#genOut").value);}catch(e){}
+  $("#genCopy").onclick=async()=>{ if(!await copiaSegreto($("#genOut").value)) return;
     $("#genCopy").innerHTML=ic("spunta"); $("#genCopy").style.color="var(--ok)"; setTimeout(()=>{$("#genCopy").innerHTML=ic("copia");$("#genCopy").style.color="";},6000); };
   $("#genUse").onclick=()=>{
     const pw=$("#genOut").value; if(!pw) return;
@@ -2128,6 +2153,13 @@ $("#importText").addEventListener("input", e=>{ $("#parseBtn").disabled = !e.tar
 
 function resetImport(){
   $("#importText").value=""; $("#parseBtn").disabled=true;
+  // Spenta ogni volta: le password a un altro programma si danno per scelta,
+  // non per abitudine. E si vede solo se l'assistente c'e' davvero.
+  const riga=$("#importMindRiga"); $("#importMind").checked=false;
+  riga.classList.add("hidden"); riga.style.display="none";
+  fetch("/api/settings").then(r=>r.json()).then(j=>{
+    if(j.use_ollama && j._ollama_available){ riga.classList.remove("hidden"); riga.style.display="flex"; }
+  }).catch(()=>{});
   $("#importList").innerHTML=""; $("#importStep2").classList.add("hidden"); $("#importStep1").classList.remove("hidden");
   impProgress(false);
 }
@@ -2205,7 +2237,7 @@ $("#parseBtn").onclick=async()=>{
       impProgress(true, i/blocchi.length*100, `Analisi in locale… blocco ${i+1} di ${blocchi.length}`);
       await paintTick();
     }
-    const {ok,j} = await api("/api/import_parse",{text:blocchi[i]});
+    const {ok,j} = await api("/api/import_parse",{text:blocchi[i], assistente:$("#importMind").checked});
     if(!ok){ errore = j.detail||"Errore"; break; }
     entries = entries.concat(j.entries||[]);
     if(!source) source = j.source;
@@ -2354,6 +2386,17 @@ $("#micBtn").onclick=async()=>{
   }
   if(recording){ try{ mediaRec.stop(); }catch(e){} return; }
   if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ addAI("Microfono non disponibile in questo browser."); return; }
+  // Il modello si scarica solo se dici di si': e' una connessione a Internet.
+  try{
+    const m=await fetch("/api/modello_voce").then(r=>r.json());
+    if(m.pronto===false){
+      if(!confirm("Per la dettatura serve il modello vocale: 150 MB, una volta sola, da huggingface.co.\n\nNon parte nessun dato tuo, e poi la dettatura funziona senza Internet.\n\nLo scarico adesso?")) return;
+      addAI("Scarico il modello vocale: può volerci qualche minuto. Ti avviso quando è pronto.");
+      const {ok,j}=await api("/api/modello_voce",{});
+      addAI(ok ? "Il modello vocale è pronto: premi di nuovo il microfono e parla." : (j.detail||"Modello vocale non scaricato."));
+      return;
+    }
+  }catch(e){ addAI("Errore durante la preparazione del microfono."); return; }
   try{
     const stream=await navigator.mediaDevices.getUserMedia({audio:true});
     mediaRec=new MediaRecorder(stream); audioChunks=[];
@@ -2507,18 +2550,47 @@ function decodeQRFile(file){
     img.src=url;
   });
 }
-/* Accorpa il secret 2FA a una voce esistente con lo stesso nome, altrimenti la crea.
-   Risolve il caso "Epic Games": il 2FA finisce sulla credenziale completa, non su una voce spoglia. */
+/* A quale voce appartiene una 2FA letta da un QR, o null se serve una voce
+   nuova. Gemella di `vocePerOtp` in mobile/lib/totp.dart: stessi casi in
+   tests/vettore/otp_abbina.json.
+
+   Nel dubbio e' null. Fino alla 7.4 bastava che il nome somigliasse: con due
+   conti Google nel QR il secondo secret SOSTITUIVA il primo, e chi poi
+   svuotava l'autenticatore restava fuori dal conto (pentest del 22/12/2026).
+   Due voci per lo stesso servizio si uniscono a mano; un secret perso no. */
+function vocePerOtp(voci, issuer, name){
+  const n=s=>String(s||"").trim().toLowerCase();
+  const ente=n(issuer);
+  let conto=n(name);
+  if(ente && conto.startsWith(ente+":")) conto=conto.slice(ente.length+1).trim();
+  const utente=e=>{ const f=(e.fields||[]).find(f=>/utente|user|e-?mail|login|account/i.test(f.label||"") && !isSegreto(f.label) && n(f.value));
+    return f ? n(f.value) : ""; };
+  const stesso=(a,b)=>a===b || a.startsWith(b+"@") || b.startsWith(a+"@");
+  const buone=(voci||[]).filter(e=>{
+    if((e.fields||[]).some(f=>labelLooksOtp(f.label) && n(f.value))) return false;   // ne ha gia' una
+    const t=n(e.title), u=utente(e);
+    if(u && conto && !stesso(u,conto)) return false;                  // e' un altro conto
+    if(t===(ente||conto) || (ente && t===`${ente} (${conto})`)) return !!t;
+    return !!(ente && ente.length>=3 && t.includes(ente) && u && conto && stesso(u,conto));
+  });
+  return buone.length===1 ? buone[0] : null;
+}
+
+/* Accorpa il secret 2FA alla voce che gli corrisponde, altrimenti ne crea una.
+   Risolve il caso "Epic Games": il 2FA finisce sulla credenziale completa, non
+   su una voce spoglia. Aggiunge e basta: nessun campo della voce si tocca. */
 async function mergeOrCreateOtp(issuer, name, secret){
-  const q=(issuer||name||"").trim();
-  if(q){
-    const {ok,j}=await api("/api/query",{text:q});
-    if(ok && j.kind==="single" && j.results[0]){
-      const r=j.results[0];
-      const fields=(r.fields||[]).filter(f=>!labelLooksOtp(f.label)).concat([{label:"OTP (2FA)", value:secret}]);
-      const u=await api("/api/update",{id:r.id, title:r.title, fields, tags:(r.tags||[]).join(", ")});
-      if(u.ok){ scriviConteggio(u.j.count); return {merged:true, title:r.title}; }
-    }
+  const {ok,j}=await fetch("/api/list").then(r=>r.json().then(d=>({ok:r.ok,j:d})));
+  // Lo stesso QR letto due volte: il secret c'e' gia', non serve una voce doppia.
+  const nudo=s=>String(s||"").toUpperCase().replace(/[\s=-]/g,"");
+  const gia=ok && (j.entries||[]).find(e=>(e.fields||[]).some(f=>labelLooksOtp(f.label) && nudo(f.value)===nudo(secret)));
+  if(gia) return {merged:true, title:gia.title};
+  const r=ok ? vocePerOtp(j.entries, issuer, name) : null;
+  if(r){
+    const fields=(r.fields||[]).concat([{label:"OTP (2FA)", value:secret}]);
+    const u=await api("/api/update",{id:r.id, title:r.title, fields, tags:(r.tags||[]).join(", "),
+      critical:!!r.critical, category:r.category||""});
+    if(u.ok){ scriviConteggio(u.j.count); return {merged:true, title:r.title}; }
   }
   const title=(issuer && name && issuer!==name) ? `${issuer} (${name})` : (issuer||name||"Account 2FA");
   const tags=[issuer,"2fa","otp"].filter(Boolean).join(", ");
@@ -2668,7 +2740,8 @@ async function chiediAggiornamento(forza){
    qui si guarda solo se è il caso di aprire la finestra. */
 async function controllaAggiornamento(){
   const j = await chiediAggiornamento(false);
-  if(!j || !j.nuova || j.nuova.rinviata) return;
+  // Una release senza la nostra firma non si propone: vedi mostraStatoAgg.
+  if(!j || !j.nuova || j.nuova.rinviata || !j.nuova.scaricabile) return;
   offriAggiornamento(j);
 }
 
@@ -2677,6 +2750,7 @@ function mostraStatoAgg(j){
   if(j.versione) $("#setVersione").textContent = j.versione;
   const s = $("#aggStato");
   if(!j.attiva) s.textContent = "Controllo spento: nessuna richiesta esce da qui.";
+  else if(j.nuova && !j.nuova.scaricabile) s.textContent = `Su GitHub c'è una ${j.nuova.versione} senza la firma di VaultMind. Se è appena uscita, riprova fra un'ora. Altrimenti non installarla, nemmeno a mano.`;
   else if(j.nuova) s.textContent = `C'è la ${j.nuova.versione}.`;
   // Senza risposta non si sa, e non si dice di sapere.
   else if(j.risposto === false) s.textContent = "GitHub non ha risposto: non so se c'è una versione nuova.";
@@ -2685,16 +2759,16 @@ function mostraStatoAgg(j){
 }
 
 function offriAggiornamento(j){
-  const n = j.nuova; if(!n) return;
+  const n = j.nuova; if(!n || !n.scaricabile) return;
   // I pulsanti della finestra leggono AGG: se arrivasse una risposta diversa
   // da quella mostrata, "Aggiorna" installerebbe un'altra versione.
   AGG = j;
   $("#aggTitolo").textContent = `VaultMind ${n.versione} disponibile`;
   $("#aggTesto").textContent = `Hai la ${j.versione}. Si installa sopra quella attuale: il vault e le impostazioni restano dove sono.`
-    + (n.scaricabile ? " VaultMind si chiude e si riapre aggiornato." : "");
+    + " VaultMind si chiude e si riapre aggiornato.";
   $("#aggNote").textContent = n.note || "";
   $("#aggNote").classList.toggle("hidden", !n.note);
-  $("#aggOra").textContent = n.scaricabile ? "Aggiorna" : "Apri la pagina";
+  $("#aggOra").textContent = "Aggiorna"; $("#aggOra").classList.remove("hidden");
   $("#aggBarra").classList.add("hidden");
   $("#aggOra").disabled = false; $("#aggDopo").disabled = false;
   $("#setModal").classList.add("hidden");
@@ -2741,8 +2815,11 @@ async function vigilaAggiornamento(){
   else if(j.fase === "errore"){
     clearInterval(AGG_VIGILE);
     $("#aggBarra").classList.add("hidden");
-    $("#aggTesto").textContent = (j.errore || "Aggiornamento non riuscito.") + " Puoi scaricarlo a mano dalla pagina delle release.";
+    $("#aggTesto").textContent = (j.errore || "Aggiornamento non riuscito.")
+      + (j.a_mano ? " Puoi scaricarlo a mano dalla pagina delle release." : "");
+    // Senza la nostra firma la pagina non si consiglia: il setup finto sta li'.
     $("#aggOra").textContent = "Apri la pagina";
+    $("#aggOra").classList.toggle("hidden", !j.a_mano);
     $("#aggOra").disabled = false; $("#aggDopo").disabled = false;
     if(AGG && AGG.nuova) AGG.nuova.scaricabile = false;
   }
@@ -2830,9 +2907,13 @@ $("#cmSave").onclick=async()=>{
   if(n.length<12){ msg.textContent="La nuova password deve avere almeno 12 caratteri."; msg.className="set-msg err"; return; }
   if(n!==n2){ msg.textContent="Le due nuove password non coincidono."; msg.className="set-msg err"; return; }
   const {ok,j}=await api("/api/change_master",{old_master:o,new_master:n});
-  if(ok){ msg.textContent="Password aggiornata."; msg.className="set-msg ok";
-    $("#cmOld").value=$("#cmNew").value=$("#cmNew2").value="";
-    setTimeout(()=>$("#changeMasterBox").classList.add("hidden"),1500); }
+  if(ok){
+    // I backup salvati a mano non li possiamo toccare: va detto, o chi cambia
+    // la master perche' qualcuno la conosce crede di essere a posto.
+    msg.textContent="Password aggiornata, anche nelle copie automatiche. I backup che hai salvato prima si aprono ancora con quella vecchia: rifanne uno e cancella gli altri."
+      + (j.copie_vecchie ? ` ${j.copie_vecchie} copie automatiche piu' vecchie non si sono potute aggiornare.` : "");
+    msg.className="set-msg ok";
+    $("#cmOld").value=$("#cmNew").value=$("#cmNew2").value=""; }
   else { msg.textContent=j.detail||"Errore."; msg.className="set-msg err"; }
 };
 

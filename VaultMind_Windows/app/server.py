@@ -7,11 +7,13 @@ dell'esecuzione. Nessun endpoint è esposto sulla rete: il bind è loopback.
 
 from __future__ import annotations
 import contextlib
+import mimetypes
 import os
 import sys
 import json
 import secrets
 import hashlib
+import hmac
 import threading
 import time
 from pathlib import Path
@@ -24,7 +26,7 @@ from pydantic import BaseModel
 
 from .crypto_store import (VaultStore, WrongPassword, VaultCorrupted,
                            copia_di_sicurezza, elenco_copie, cartella_copie,
-                           sostituisci_vault)
+                           scrivi_atomico, sostituisci_vault)
 from .embedding import Embeddings
 from .search import SearchIndex, interpret
 from .import_parse import heuristic_extract
@@ -34,6 +36,7 @@ from .sync_net import RifiutoSync
 from . import sync_net
 from . import __version__
 from . import aggiornamenti
+from . import appunti
 from . import llm
 from . import master as regole_master
 from . import totp
@@ -45,8 +48,23 @@ DEFAULT_VAULT = os.environ.get("VAULTMIND_FILE", str(Path.home() / ".vaultmind" 
 @contextlib.asynccontextmanager
 async def _vita(_app):
     _stampa_avvio()
+    # Il setup dell'aggiornamento appena fatto: 115 MB che nessuno usa più, e
+    # un eseguibile vecchio in giro.
+    aggiornamenti.pulisci()
     yield
 
+
+# Python su Windows legge i tipi dei file anche da C:\etc\mime.types, che può
+# creare qualunque utente del PC, e dal registro: bastava una riga per far
+# rifiutare al browser gli script dell'app. `init([])` non basta (alla prima
+# chiamata li legge lo stesso): si svuota l'elenco, e i tipi che l'app serve
+# davvero si scrivono qui.
+mimetypes.knownfiles = []
+mimetypes.init()
+for _tipo, _est in (("text/javascript", ".js"), ("text/css", ".css"), ("text/html", ".html"),
+                    ("image/png", ".png"), ("font/woff2", ".woff2"), ("font/woff", ".woff"),
+                    ("image/svg+xml", ".svg")):
+    mimetypes.add_type(_tipo, _est)
 
 # Niente /docs, /redoc, /openapi.json: rispondevano senza token, elencavano
 # ogni endpoint, e /docs carica script da un CDN — una connessione in uscita
@@ -96,6 +114,9 @@ class UpdateIn(BaseModel):
 
 class ImportParseIn(BaseModel):
     text: str
+    # Il testo contiene password, e l'assistente è un altro programma (Ollama):
+    # gliele si manda solo se l'utente l'ha chiesto per QUESTO import.
+    assistente: bool = False
 
 class ImportCsvIn(BaseModel):
     content: str
@@ -285,7 +306,8 @@ _DEFAULT_SETTINGS = {
     # come se fosse una scelta, e dal 7.1 la pagina si fida di quello che
     # trova qui (vedi `PREF_SERVER` in index.html).
     "theme": "",
-    # L'unica connessione in uscita dell'app. Acceso: una GET anonima a GitHub
+    # L'unica connessione in uscita che l'app fa da sola (l'altra è il modello
+    # vocale, e solo se lo si chiede: transcribe.py). Acceso: una GET anonima a GitHub
     # ogni 12 ore per sapere se c'è una versione nuova. Spento: nessuna.
     "aggiornamenti": True,
 }
@@ -295,19 +317,54 @@ _DEFAULT_SETTINGS = {
 #: scritture insieme si mangerebbero l'una l'altra.
 _impostazioni = threading.RLock()
 
+#: Le ultime lette bene, per percorso (vedi `_load_settings`).
+_lette_bene: dict = {}
+
 def _load_settings() -> dict:
-    s = dict(_DEFAULT_SETTINGS)
-    try:
-        with open(SETTINGS_PATH, "r", encoding="utf-8") as f:
-            s.update(json.load(f))
-    except Exception:
-        pass
-    return s
+    """Le impostazioni. Mancano = quelle di serie; ma «non riesco a leggerle»
+    non è «mancano».
+
+    Fino alla 7.4 ogni errore dava quelle di serie, e chi le chiamava spesso le
+    riscriveva: una lettura capitata a metà di una scrittura bastava a dare al
+    PC un'identità nuova, scollegando tutti i telefoni e riaccendendo il
+    controllo aggiornamenti (pentest del 22/12/2026). Adesso la scrittura è
+    indivisibile, e se il file è occupato si riprova, poi valgono le ultime
+    lette. Un file davvero rovinato si mette da parte invece di coprirlo.
+    """
+    with _impostazioni:
+        return {**_DEFAULT_SETTINGS, **_leggi_settings()}
+
+def _leggi_settings() -> dict:
+    letto = None
+    for prova in range(5):
+        try:
+            with open(SETTINGS_PATH, "r", encoding="utf-8") as f:
+                letto = json.load(f)
+            if not isinstance(letto, dict):
+                raise ValueError("non è un oggetto")
+            _lette_bene[SETTINGS_PATH] = json.dumps(letto)
+            break
+        except FileNotFoundError:
+            break
+        except ValueError:
+            letto = None
+            with contextlib.suppress(OSError):
+                os.replace(SETTINGS_PATH, SETTINGS_PATH + ".rovinato")
+            break
+        except OSError:
+            time.sleep(0.02 * 2 ** prova)
+    else:
+        letto = json.loads(_lette_bene.get(SETTINGS_PATH, "{}"))
+    return letto or {}
 
 def _save_settings(s: dict) -> None:
     os.makedirs(os.path.dirname(SETTINGS_PATH), exist_ok=True)
-    with open(SETTINGS_PATH, "w", encoding="utf-8") as f:
-        json.dump(s, f, indent=2)
+    # Atomico come il vault: un file a metà si rilegge come «nessuna
+    # impostazione», e l'interruttore degli aggiornamenti spento tornerebbe
+    # acceso da solo.
+    # Col lucchetto: su Windows non si sostituisce un file che si sta leggendo.
+    with _impostazioni:
+        scrivi_atomico(SETTINGS_PATH, json.dumps(s, indent=2).encode("utf-8"))
 
 
 # ---------------- sicurezza: chi può parlare con questo server ----------------
@@ -327,8 +384,11 @@ def _save_settings(s: dict) -> None:
 #      scrittura sul vault.
 UI_TOKEN = secrets.token_urlsafe(32)
 
-# endpoint concessi a un token di estensione (sola lettura + stato)
-EXT_ALLOWED = {"/api/status", "/api/query", "/api/reveal", "/api/totp", "/api/list"}
+# endpoint concessi a un token di estensione (sola lettura + stato). Con
+# /api/appunti può far copiare all'app un valore che ha già letto: sul vault
+# non scrive niente.
+EXT_ALLOWED = {"/api/status", "/api/query", "/api/reveal", "/api/totp", "/api/list",
+               "/api/appunti"}
 
 _EXT_SCHEMES = ("chrome-extension://", "moz-extension://")
 
@@ -453,13 +513,15 @@ async def _guardia(request: Request, call_next):
     # preflight CORS: risposta utile solo all'estensione abbinata (o in
     # abbinamento, per il solo claim); per ogni altra origine è un rifiuto
     if request.method == "OPTIONS":
-        if _origin_paired(origin) or (path == "/api/pair/claim" and origin.startswith(_EXT_SCHEMES)):
+        if _origin_paired(origin) or (path in ("/api/pair/claim", "/api/pair/prova")
+                                      and origin.startswith(_EXT_SCHEMES)):
             return PlainTextResponse("", headers=_cors_headers(origin))
         return PlainTextResponse("Origine non autorizzata.", status_code=403)
 
-    # unico endpoint senza token: protetto dal codice mostrato nell'app,
-    # dal limite di tentativi e dal requisito di origine estensione
-    if path == "/api/pair/claim":
+    # endpoint senza token: il claim è protetto dal codice mostrato nell'app,
+    # dal limite di tentativi e dal requisito di origine estensione; la prova
+    # serve all'estensione PRIMA di mandare il suo token (vedi `pair_prova`)
+    if path in ("/api/pair/claim", "/api/pair/prova"):
         resp = await call_next(request)
         if origin.startswith(_EXT_SCHEMES):
             for k, v in _cors_headers(origin).items():
@@ -534,6 +596,36 @@ def pair_claim(body: PairClaimIn, request: Request):
         s["extensions"] = exts
         _save_settings(s)
     return {"ok": True, "token": token}
+
+
+class PairProvaIn(BaseModel):
+    sfida: str
+
+@app.post("/api/pair/prova")
+def pair_prova(body: PairProvaIn, request: Request):
+    """L'app dimostra all'estensione di essere lei, prima di ricevere il token.
+
+    L'indirizzo `127.0.0.1:8731` non dice chi c'è dietro: ad app chiusa quella
+    porta la può prendere qualunque programma, anche di un altro utente di
+    Windows. Fino alla 7.4 l'estensione gli consegnava il token alla prima
+    domanda, e quel token legge tutto il vault appena l'app si riapre (pentest
+    del 22/12/2026).
+
+    Qui l'estensione manda un numero a caso e riceve l'HMAC fatto con l'hash
+    del suo token, che conosciamo solo noi due. Chi non lo sa risponde male, e
+    l'estensione si ferma. Senza token perché è proprio quello che non si vuole
+    ancora mandare; non rivela niente: il risultato vale solo per quella sfida.
+    """
+    if not 16 <= len(body.sfida) <= 128:
+        raise HTTPException(status_code=400, detail="Sfida non valida.")
+    origin = request.headers.get("origin", "")
+    prove = [hmac.new(str(e.get("token_hash", "")).encode("ascii", "replace"),
+                      ("vaultmind-app:" + body.sfida).encode("utf-8"),
+                      hashlib.sha256).hexdigest()
+             for e in _ext_registry() if origin and e.get("origin") == origin]
+    if not prove:
+        raise HTTPException(status_code=404, detail="Questa estensione non è abbinata.")
+    return {"prova": prove[0]}
 
 
 def _cartella_estensione() -> Optional[str]:
@@ -654,11 +746,19 @@ def change_master(body: ChangeMasterIn):
     debole = regole_master.troppo_debole(body.new_master)
     if debole:
         raise HTTPException(status_code=400, detail=debole)
+    # Lo stesso freno dello sblocco: a vault aperto questo era un modo di
+    # provare la master senza limiti.
+    attesa = _freno_attesa()
+    if attesa:
+        raise HTTPException(status_code=429,
+                            detail=f"Troppi tentativi sbagliati: riprova tra {attesa} secondi.")
     try:
-        S.store.change_master(body.old_master, body.new_master)
+        rimaste = S.store.change_master(body.old_master, body.new_master)
     except WrongPassword as e:
+        _freno_sbagliata()
         raise HTTPException(status_code=403, detail=str(e))
-    return {"ok": True}
+    _freno_azzera()
+    return {"ok": True, "copie_vecchie": rimaste}
 
 
 # ---------------- freno ai tentativi sulla master ----------------
@@ -796,7 +896,12 @@ def unlock(body: UnlockIn):
     S.store = store
     S.attivo = time.time()
     _avvia_guardiano()
-    _rebuild_index()
+    try:
+        _rebuild_index()
+    except Exception:
+        # Senza ricerca si vive, senza vault no: si apre lo stesso, e l'indice
+        # si ritenta alla prima domanda.
+        S.index_dirty = True
     # Il sync gira INSIEME al vault e si ferma con lui: senza chiave non c'è
     # niente da sincronizzare. Il primo giro parte subito, in sottofondo: lo
     # sblocco non deve aspettare la rete.
@@ -934,9 +1039,10 @@ def import_parse(body: ImportParseIn):
         return [e for e in out if e["fields"]]
 
     entries, source = [], "euristica"
-    # Rispetta l'interruttore "mind" delle impostazioni: chi lo spegne non si
-    # aspetta di aspettare l'LLM anche qui.
-    if _load_settings().get("use_ollama", True):
+    # «L'LLM non vede mai le password» ha questa sola eccezione, e la decide
+    # l'utente ogni volta (pentest del 10/11/2026, B6). Rispetta anche
+    # l'interruttore "mind": chi lo spegne non si aspetta di aspettarlo qui.
+    if body.assistente and _load_settings().get("use_ollama", True):
         entries = _pulisci(llm.extract_entries(text))
         if entries:
             source = "llm"
@@ -1115,6 +1221,8 @@ async def transcribe_audio(file: UploadFile = File(...)):
             detail="Trascrizione vocale non disponibile. Installa il modulo audio: "
                    "pip install -r requirements-audio.txt (scarica il modello al primo uso).",
         )
+    if not transcribe.modello_pronto():
+        raise HTTPException(status_code=409, detail="Il modello vocale non è ancora sul computer.")
     data = await file.read()
     suffix = os.path.splitext(file.filename or "")[1] or ".webm"
     try:
@@ -1122,6 +1230,24 @@ async def transcribe_audio(file: UploadFile = File(...)):
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Trascrizione fallita: {exc}")
     return {"text": text}
+
+
+@app.get("/api/modello_voce")
+def modello_voce():
+    _require_unlocked()
+    return {"pronto": transcribe.modello_pronto()}
+
+
+@app.post("/api/modello_voce")
+def modello_voce_scarica():
+    """Scarica il modello vocale. La pagina lo chiama solo dopo un sì
+    esplicito: è una connessione in uscita (vedi transcribe.py)."""
+    _require_unlocked()
+    try:
+        transcribe.scarica_modello()
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Modello vocale non scaricato: {exc}")
+    return {"ok": True}
 
 
 @app.get("/api/list")
@@ -1191,6 +1317,7 @@ SYNC = SyncApp(store_di=lambda: S.store,
                salva_impostazioni=_save_settings,
                porta=_PORTA_SYNC,
                dopo_fusione=_vault_cambiato_da_fuori,
+               lucchetto_impostazioni=_impostazioni,
                reti=(lambda: [_INDIRIZZI_PROVA]) if _INDIRIZZI_PROVA else None)
 
 
@@ -1356,6 +1483,17 @@ def clear_all():
     return {"ok": True, "removed": removed, "count": len(S.store.entries)}
 
 
+class AppuntiIn(BaseModel):
+    testo: str
+
+@app.post("/api/appunti")
+def copia_appunti(body: AppuntiIn):
+    """Copia un segreto fuori dalla cronologia di Windows e dal cloud (vedi
+    appunti.py). `ok` False = non ci sono riuscito, la pagina fa da sé."""
+    _require_unlocked()
+    return {"ok": appunti.copia(body.testo), "secondi": appunti.SVUOTA_DOPO_S}
+
+
 class OpenUrlIn(BaseModel):
     url: str
 
@@ -1383,7 +1521,7 @@ def open_url(body: OpenUrlIn):
 #
 # Lo stato del download vive in RAM e non su disco: riguarda questa sessione, e
 # appena il setup parte questo processo non esiste più.
-_AGG: dict = {"fase": "fermo", "percento": 0, "errore": None}
+_AGG: dict = {"fase": "fermo", "percento": 0, "errore": None, "a_mano": True}
 
 
 def _agg_rinviata(s: dict, versione: str) -> bool:
@@ -1419,11 +1557,12 @@ def _agg_controlla(forza: bool = False) -> tuple:
         # Rilettura: fra l'inizio della richiesta e adesso l'utente può aver
         # salvato un'altra impostazione, e scrivere il dizionario vecchio la
         # cancellerebbe.
-        s = _load_settings()
-        s["agg_controllo"] = aggiornamenti.ora_ms()
-        if info is not None:
-            s["agg_trovata"] = info if aggiornamenti.piu_recente(info["versione"], __version__) else None
-        _save_settings(s)
+        with _impostazioni:
+            s = _load_settings()
+            s["agg_controllo"] = aggiornamenti.ora_ms()
+            if info is not None:
+                s["agg_trovata"] = info if aggiornamenti.piu_recente(info["versione"], __version__) else None
+            _save_settings(s)
     trovata = s.get("agg_trovata")
     if not isinstance(trovata, dict):
         return None, risposto
@@ -1452,13 +1591,14 @@ def aggiornamento(forza: bool = False):
         "fase": _AGG["fase"],
         "percento": _AGG["percento"],
         "errore": _AGG["errore"],
+        "a_mano": _AGG["a_mano"],
         "nuova": None,
     }
     if nuova:
         fuori["nuova"] = {
             "versione": nuova.get("versione"),
             "note": aggiornamenti.note_pulite(str(nuova.get("note") or "")),
-            "pagina": nuova.get("pagina") or aggiornamenti.PAGINA_RELEASE,
+            "pagina": aggiornamenti.PAGINA_RELEASE,
             "scaricabile": aggiornamenti.installabile(nuova),
             "rinviata": _agg_rinviata(s, str(nuova.get("versione") or "")),
         }
@@ -1470,20 +1610,27 @@ class RinviaIn(BaseModel):
 
 @app.post("/api/aggiornamento/rinvia")
 def aggiornamento_rinvia(body: RinviaIn):
-    s = _load_settings()
-    s["agg_rinviata"] = body.versione
-    s["agg_rinviata_quando"] = aggiornamenti.ora_ms()
-    _save_settings(s)
+    with _impostazioni:
+        s = _load_settings()
+        s["agg_rinviata"] = body.versione[:40]
+        s["agg_rinviata_quando"] = aggiornamenti.ora_ms()
+        _save_settings(s)
     return {"ok": True}
 
 
 def _agg_lavora(info: dict) -> None:
     """Scarica, verifica, lancia. Gira in un thread: l'ultima riga chiude
     l'app, e una richiesta HTTP in attesa morirebbe con lei."""
-    _AGG.update(fase="scarico", percento=0, errore=None)
+    _AGG.update(fase="scarico", percento=0, errore=None, a_mano=True)
     try:
         percorso = aggiornamenti.scarica(
             info, su_progresso=lambda v: _AGG.update(percento=int(v * 100)))
+    except aggiornamenti.NonFidata as exc:
+        # Qui NON si manda alla pagina delle release: chi l'ha manomessa ha
+        # messo il suo setup proprio lì, e consigliarlo a mano renderebbe
+        # inutile la firma.
+        _AGG.update(fase="errore", errore=str(exc), a_mano=False)
+        return
     except Exception as exc:
         _AGG.update(fase="errore", errore=str(exc) or "Download non riuscito.")
         return
@@ -1512,7 +1659,7 @@ def aggiornamento_installa():
         raise HTTPException(status_code=400, detail="Non c'è nessuna versione più recente da installare.")
     if not aggiornamenti.installabile(nuova):
         raise HTTPException(status_code=400,
-                            detail="Questa release non allega il setup firmato di Windows: scaricalo dalla pagina.")
+                            detail="Questa release non porta la firma di VaultMind: non installarla, nemmeno a mano.")
     threading.Thread(target=_agg_lavora, args=(nuova,), daemon=True).start()
     return {"ok": True, "fase": "scarico"}
 
@@ -1520,6 +1667,7 @@ def aggiornamento_installa():
 @app.post("/api/lock")
 def lock():
     SYNC.ferma()          # prima il sync, poi la chiave
+    appunti.svuota()      # una password copiata non sopravvive al blocco
     if S.store:
         S.store.lock()
     S.store = None

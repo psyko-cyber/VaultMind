@@ -231,15 +231,15 @@ class TestFirma(unittest.TestCase):
         cls.chiave = Ed25519PrivateKey.generate()
         cls.pubblica = cls.chiave.public_key().public_bytes(
             serialization.Encoding.Raw, serialization.PublicFormat.Raw).hex()
-        cls.somme = (hashlib.sha256(cls.SETUP).hexdigest()
+        cls.somme = ("# VaultMind 99.0\n" + hashlib.sha256(cls.SETUP).hexdigest()
                      + " *VaultMind-Setup.exe\n").encode("ascii")
         cls.firma = base64.b64encode(cls.chiave.sign(cls.somme)).decode("ascii") + "\n"
-        cls.info = aggiornamenti.leggi_release(_release())
+        cls.info = aggiornamenti.leggi_release(_release("99.0"))
 
     def tearDown(self):
         aggiornamenti.pulisci()
 
-    def _scarica(self, setup=None, somme=None, firma=None, manca=()):
+    def _scarica(self, setup=None, somme=None, firma=None, manca=(), info=None):
         corpi = {"VaultMind-Setup.exe": self.SETUP if setup is None else setup,
                  "SHA256SUMS.txt": self.somme if somme is None else somme,
                  "SHA256SUMS.txt.sig": (self.firma if firma is None else firma).encode("ascii")}
@@ -258,7 +258,7 @@ class TestFirma(unittest.TestCase):
 
         with mock.patch.object(aggiornamenti, "CHIAVE_PUBBLICA", self.pubblica):
             with mock.patch.object(aggiornamenti.urllib.request, "urlopen", side_effect=finta):
-                return aggiornamenti.scarica(self.info)
+                return aggiornamenti.scarica(info or self.info)
 
     def test_release_firmata_si_scarica(self):
         percorso = self._scarica()
@@ -300,7 +300,33 @@ class TestFirma(unittest.TestCase):
     def test_setup_diverso_da_quello_firmato(self):
         with self.assertRaises(IOError) as e:
             self._scarica(setup=self.SETUP + b"!")
-        self.assertIn("sha-256", str(e.exception).lower())
+        self.assertIsInstance(e.exception, aggiornamenti.NonFidata)
+
+    def _firmate(self, prima_riga):
+        import base64
+        somme = prima_riga + self.somme.split(b"\n", 1)[1]
+        return {"somme": somme, "firma": base64.b64encode(self.chiave.sign(somme)).decode()}
+
+    def test_una_release_vecchia_non_torna_col_numero_nuovo(self):
+        # Setup, impronte e firma tutte VERE, ma di una versione passata:
+        # chi ruba l'account GitHub le ripubblica come «99.0» e riporta
+        # indietro tutti (pentest del 22/12/2026).
+        for riga in (b"# VaultMind 7.4\n", b"# VaultMind 98.0\n", b"", b"# VaultMind\n"):
+            with self.subTest(riga):
+                with self.assertRaises(aggiornamenti.NonFidata):
+                    self._scarica(**self._firmate(riga))
+        # Nemmeno se la release dice la verita': non e' piu' nuova di questa.
+        with self.assertRaises(aggiornamenti.NonFidata):
+            self._scarica(info=aggiornamenti.leggi_release(_release(__version__)),
+                          **self._firmate(f"# VaultMind {__version__}\n".encode()))
+        self.assertTrue(self._scarica(**self._firmate(b"# VaultMind 99.0\r\n")))
+
+    def test_un_download_andato_male_non_e_una_release_falsa(self):
+        # Nel primo caso la pagina puo' consigliare di scaricarlo a mano, nel
+        # secondo no: la' c'e' proprio il setup di chi l'ha manomessa.
+        with self.assertRaises(OSError) as e:
+            self._scarica(manca=("VaultMind-Setup.exe",))
+        self.assertNotIsInstance(e.exception, aggiornamenti.NonFidata)
 
     def test_firma_valida_non_solleva_mai(self):
         for somme, firma, chiave in ((b"x", "", None), (b"x", "AAAA", "zz"), (b"", "ÿ", "00")):

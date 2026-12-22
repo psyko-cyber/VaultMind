@@ -36,8 +36,40 @@ function ico(nome, cls) {
   return `<svg class="ic${cls ? " " + cls : ""}" aria-hidden="true"><use href="#i-${nome}"/></svg>`;
 }
 
+/* ---------- e' davvero VaultMind? ----------
+ * 127.0.0.1:8731 e' un indirizzo, non un'identita': ad app chiusa quella
+ * porta la puo' occupare qualunque programma, e il token che gli mandiamo
+ * legge tutto il vault appena l'app si riapre. Quindi prima di ogni richiesta
+ * si chiede una prova che sa dare solo l'app con cui ci siamo abbinati:
+ * l'HMAC di un numero a caso, fatto con l'hash del token (vedi `pair_prova`
+ * in server.py). Costa un giro in piu' sul loopback, cioe' niente. */
+const esa = (buf) => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+
+class NonVaultMind extends Error {}
+
+async function eDavveroLei() {
+  const enc = new TextEncoder();
+  const sfida = esa(crypto.getRandomValues(new Uint8Array(32)));
+  const chiave = await crypto.subtle.importKey("raw",
+    enc.encode(esa(await crypto.subtle.digest("SHA-256", enc.encode(TOKEN)))),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const attesa = esa(await crypto.subtle.sign("HMAC", chiave, enc.encode("vaultmind-app:" + sfida)));
+  const r = await fetch(BASE + "/api/pair/prova", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ sfida }),
+  });
+  // 404: l'app c'e' e dice che non siamo (piu') abbinati. Puo' dirlo anche un
+  // impostore, ma l'unico effetto e' rimandare al codice, che si legge solo
+  // nella finestra dell'app.
+  if (r.status === 404) return false;
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.prova !== attesa) throw new NonVaultMind();
+  return true;
+}
+
 /* ---------- API ---------- */
 async function apiFetch(path, body) {
+  if (TOKEN && !await eDavveroLei()) return { ok: false, status: 401, j: {} };
   const opts = { headers: { "X-VaultMind-Token": TOKEN || "" } };
   if (body !== undefined) {
     opts.method = "POST";
@@ -219,7 +251,14 @@ function toast(msg) {
   setTimeout(() => t.classList.add("hidden"), 1400);
 }
 
+/* Copia l'app e non il browser: solo un programma puo' dire a Windows di non
+ * tenere il valore nella cronologia (Win+V) e nel cloud, e l'app lo toglie da
+ * sola dopo 12 secondi. Se non riesce, si copia come prima. */
 async function copia(v, label) {
+  try {
+    const r = await apiFetch("/api/appunti", { testo: v });
+    if (r.ok && r.j.ok) { toast((label || "Valore") + " copiato per " + r.j.secondi + " s"); return; }
+  } catch (e) { /* app chiusa nel frattempo: si prova col browser */ }
   try {
     await navigator.clipboard.writeText(v);
     toast((label || "Valore") + " copiato");
@@ -229,6 +268,13 @@ async function copia(v, label) {
 }
 
 /* ---------- avvio ---------- */
+/* Alla porta risponde qualcuno che non sa dimostrare di essere l'app. Il caso
+ * innocente e' una VaultMind piu' vecchia di questa estensione. */
+function nonELei() {
+  $("#stato").textContent = "Aggiorna VaultMind";
+  toast("Chi risponde non è VaultMind, o è una versione vecchia: aggiornala.");
+}
+
 let AVVIO = null;   // un avvio alla volta: il pannello lo chiede anche da solo
 
 function init() {
@@ -247,7 +293,9 @@ async function avvia() {
   try {
     st = await apiFetch("/api/status");
   } catch (e) {
-    cieco("viewOff"); return;                     // porta chiusa: app non aperta
+    cieco("viewOff");                             // porta chiusa: app non aperta
+    if (e instanceof NonVaultMind) nonELei();
+    return;
   }
   if (st.status === 401 || st.status === 403) {
     // token revocato dall'app (o abbinamento rifatto): si torna al codice

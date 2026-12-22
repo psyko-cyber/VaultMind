@@ -1,5 +1,5 @@
 # ==========================================================================
-#  VaultMind — rilascio: dal codice ai consegnabili (per NOI, non per l'utente)
+#  VaultMind - rilascio: dal codice ai consegnabili (per NOI, non per l'utente)
 #
 #  Catena completa:
 #     run.bat  ->  dist\VaultMind.exe        (build dell'app, a parte)
@@ -15,7 +15,7 @@
 #     .\installer\rilascio.ps1              # solo i consegbabili locali
 #     .\installer\rilascio.ps1 -Release     # e aggiorna la release su GitHub
 #
-#  NOTA: file in ASCII puro come run.ps1 — PowerShell 5.1 legge i .ps1 senza
+#  NOTA: file in ASCII puro come run.ps1 - PowerShell 5.1 legge i .ps1 senza
 #  BOM con la codepage ANSI e gli accenti uscirebbero corrotti.
 # ==========================================================================
 param(
@@ -288,7 +288,23 @@ $nomi = @("VaultMind-Setup.exe", "VaultMind-Windows.zip", "VaultMind-Estensione.
 # L'APK lo costruisce mobile\costruisci.ps1 -Release, che lo lascia qui. Si
 # carica se c'e': cosi' chi rilascia solo il PC non si trova un errore, e chi
 # ha appena rifatto l'app mobile non deve ricordarsi di caricarla a mano.
-if (Test-Path (Join-Path $PACCHETTO "VaultMind.apk")) { $nomi += "VaultMind.apk" }
+$apk = Join-Path $PACCHETTO "VaultMind.apk"
+if (Test-Path $apk) {
+  # L'APK rimasto dalla volta prima, pubblicato sotto il numero nuovo, farebbe
+  # girare in tondo i telefoni: scaricano la "7.5", reinstallano la 7.4, e la
+  # propongono di nuovo - credendosi aggiornati. Si legge il numero DENTRO.
+  $aapt = Get-ChildItem "C:\Android\Sdk\build-tools", "$env:LOCALAPPDATA\Android\Sdk\build-tools" `
+            -Recurse -Filter "aapt.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1
+  if (-not $aapt) { Err "aapt.exe non trovato: non so che versione e' l'APK."; exit 1 }
+  $badging = (& $aapt.FullName dump badging $apk) -join "`n"
+  $va = [regex]::Match($badging, "versionName='([0-9.]+)")
+  if (-not $va.Success -or (VerNorm $va.Groups[1].Value.TrimEnd('.')) -ne (VerNorm $VERSIONE)) {
+    Err ("L'APK in Consegnabili dice " + $va.Groups[1].Value + ", la release e' la $VERSIONE.")
+    Info "Rifallo:  .\mobile\costruisci.ps1 -Release   (o toglilo, se esce solo il PC)"
+    exit 1
+  }
+  $nomi += "VaultMind.apk"
+}
 
 # --- SHA256SUMS.txt: senza, l'aggiornamento dentro l'app NON installa ---
 # Il controllo degli aggiornamenti scarica setup e APK e ne verifica l'impronta
@@ -305,6 +321,10 @@ $righe = foreach ($n in $daFirmare) {
 }
 # Senza BOM e con LF: la prima riga deve cominciare con l'impronta, non con
 # tre byte invisibili che la fanno sembrare un'altra cosa.
+# La prima riga e' la versione: sta sotto la firma, cosi' nessuno puo'
+# ripubblicare un setup vecchio (firmato davvero) spacciandolo per nuovo.
+# L'app del PC dalla 7.5 la pretende; quelle di prima la saltano.
+$righe = @("# VaultMind $VERSIONE") + @($righe)
 [IO.File]::WriteAllText((Join-Path $PACCHETTO "SHA256SUMS.txt"),
                         (($righe -join "`n") + "`n"),
                         (New-Object Text.UTF8Encoding $false))

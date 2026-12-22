@@ -100,9 +100,9 @@ class GestoreSync extends ChangeNotifier {
   /// una modifica delle voci (gettone nuovo) o solo della radice.
   Vault? _visto;
 
-  /// Alzata mentre si adotta il risultato del PC: quella scrittura non è una
-  /// modifica di chi usa il telefono, e il gettone lo decide lo scambio.
-  bool _adottando = false;
+  /// Le voci arrivate dal PC: scriverle non è una modifica di chi usa il
+  /// telefono, e il gettone lo decide lo scambio.
+  List<Credenziale>? _adottate;
 
   /// Un collegamento alla volta. Due PC che chiamano insieme si mettono in
   /// fila: due adozioni intrecciate si cancellerebbero a vicenda.
@@ -260,7 +260,13 @@ class GestoreSync extends ChangeNotifier {
     final v = sessione.vault;
     final prima = _visto;
     _visto = v;
-    if (_adottando || prima == null) return;
+    if (prima == null) return;
+    // L'adozione non è una modifica fatta qui. Ma solo lei: chi poi cambia le
+    // categorie tiene la stessa lista di voci, e quello il PC lo deve sapere.
+    if (identical(v.credenziali, _adottate) &&
+        !identical(prima.credenziali, _adottate)) {
+      return;
+    }
     // Le liste si confrontano per riferimento: `Vault.con` tiene le stesse
     // quando non sono state toccate. Scrivere solo la radice (un PC
     // collegato) non è una modifica delle voci, e non deve far rimandare
@@ -403,7 +409,11 @@ class GestoreSync extends ChangeNotifier {
         // Mai un vault adottato a metà: si chiude, e il vault resta com'era.
         throw const RifiutoSync('Il PC ha mandato voci illeggibili.');
       }
-      await _adotta(voci, lapidi, categorie);
+      if (!await _adotta(voci, lapidi, categorie, v)) {
+        // Un salvataggio era ancora in viaggio verso il disco: come sopra.
+        await manda({'t': 'cambiato'});
+        return;
+      }
       await manda({'t': 'preso', 'token': _gettone});
 
       final riep = r['riepilogo'] is Map ? r['riepilogo'] as Map : const {};
@@ -426,18 +436,20 @@ class GestoreSync extends ChangeNotifier {
   /// Gli `id` possono cambiare (il telefono prende quelli del PC), quindi le
   /// voci fissate in cima si ritrovano per `uid`: senza, dopo il primo sync i
   /// pin punterebbero a voci a caso.
-  Future<void> _adotta(
-      List<Credenziale> voci, List<Lapide> lapidi, List<String> categorie) async {
+  ///
+  /// `false`, e niente di scritto, se il vault non è più quello [mandato].
+  Future<bool> _adotta(List<Credenziale> voci, List<Lapide> lapidi,
+      List<String> categorie, Vault mandato) async {
     final uidDi = {for (final c in sessione.vault.credenziali) c.id: c.uid};
     final fissate = [
       for (final id in _imp.pinnate)
         if (uidDi[id] != null) uidDi[id]!
     ];
-    _adottando = true;
-    try {
-      await sessione.applicaFusione(voci, lapidi, categorie);
-    } finally {
-      _adottando = false;
+    // Le voci del PC si riconoscono dalla lista e non da «sto adottando»: nel
+    // frattempo può finire un salvataggio fatto qui, e quello va contato.
+    _adottate = voci;
+    if (!await sessione.applicaFusione(voci, lapidi, categorie, attesa: mandato)) {
+      return false;
     }
     _visto = sessione.vault;
     _gettone = nuovoGettone();
@@ -450,5 +462,6 @@ class GestoreSync extends ChangeNotifier {
     if (!listEquals(nuove, _imp.pinnate)) {
       await salvaImpostazioni(_imp.copia(pinnate: nuove));
     }
+    return true;
   }
 }

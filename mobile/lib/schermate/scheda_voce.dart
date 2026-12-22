@@ -29,15 +29,6 @@ import '../vault.dart';
 import '../icone.dart';
 import 'voce.dart';
 
-/// Etichette il cui valore è un segreto: si mostrano a pallini finché non si
-/// tocca l'occhio. Un vault aperto in metropolitana non deve stampare le
-/// password sullo schermo.
-///
-/// La stessa del PC (`SEGRETO` in index.html): meglio un pallino di troppo
-/// che un CVV in chiaro. Prima mancavano cvv, seed e i codici di recupero.
-final segreto = RegExp(
-    r'pass|pwd|pin|secret|segret|chiave|key|token|codice|code|puk|puc|cvv|cvc|seed|recovery|recupero',
-    caseSensitive: false);
 final _url = RegExp(r'^(url|sito|link|indirizzo|website|web)$', caseSensitive: false);
 
 /// Il campo che fa da sottotitolo nell'elenco: chi sei su quel servizio.
@@ -52,32 +43,25 @@ final _indirizzoApribile = RegExp(r'^https?://', caseSensitive: false);
 final _primaLettera = RegExp(r'[\p{L}\p{N}]', unicode: true);
 final _dice2fa = RegExp(r'2fa|otp|mfa', caseSensitive: false);
 
-/// Su Android gli appunti sono leggibili da altre app: un segreto non ci resta
-/// a tempo indefinito.
+/// Copia negli appunti; `false` se il sistema rifiuta.
+///
+/// Un [segreto] su Android ci resta 45 secondi, e a toglierlo è Android
+/// (`Appunti.kt`): da qui, con l'app in secondo piano, non si riusciva.
 ///
 /// Nel browser non si può. Safari scrive negli appunti solo in risposta a un
 /// tocco, e per rileggerli mostra la bolla «Incolla»: comparirebbe da sola,
 /// 45 secondi dopo, senza che nessuno capisca perché. Meglio non promettere
 /// (vedi [avvisoAppunti]) che promettere e non mantenere.
-void svuotaDopo(String testo) {
-  if (kIsWeb) return;
-  Future.delayed(const Duration(seconds: 45), () async {
-    final attuale = await Clipboard.getData(Clipboard.kTextPlain);
-    if (attuale?.text == testo) {
-      await Clipboard.setData(const ClipboardData(text: ''));
-    }
-  });
-}
-
-/// Copia negli appunti; `false` se il sistema rifiuta.
 ///
 /// Su Android non succede. Nel browser sì: Safari scrive negli appunti solo a
 /// ridosso di un tocco, e un'attesa in mezzo (un foglio che si chiude) basta a
 /// perdere il permesso. Prima l'errore non era gestito, e il tocco sembrava
 /// semplicemente non fare niente — trovato provando la versione web.
-Future<bool> copiaNegliAppunti(String testo) async {
+Future<bool> copiaNegliAppunti(String testo, {bool segreto = true}) async {
   try {
+    if (segreto && !kIsWeb) return await copiaSegretoAndroid(testo);
     await Clipboard.setData(ClipboardData(text: testo));
+    await nienteDaSvuotare();
     return true;
   } catch (_) {
     return false;
@@ -282,7 +266,6 @@ class RigaVoce extends StatelessWidget {
     if (!context.mounted) return;
     avvisaCopia(context, ok,
         '${campo.label} di «${credenziale.title}» copiata: $avvisoAppunti');
-    if (ok) svuotaDopo(campo.value);
   }
 
   @override
@@ -554,11 +537,10 @@ class _RigaCampoState extends State<RigaCampo> {
   }
 
   Future<void> _copia(String testo, String cosa) async {
-    final ok = await copiaNegliAppunti(testo);
+    final ok = await copiaNegliAppunti(testo, segreto: _isSegreto || _isOtp);
     if (!mounted) return;
     avvisaCopia(context, ok,
         _isSegreto || _isOtp ? '$cosa copiato: $avvisoAppunti' : '$cosa copiato.');
-    if (ok && (_isSegreto || _isOtp)) svuotaDopo(testo);
   }
 
   @override

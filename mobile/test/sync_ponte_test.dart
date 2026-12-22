@@ -284,6 +284,29 @@ void main() {
       expect(s.vault.credenziali.single.title, 'Nota dal telefono');
     });
 
+    test('una categoria creata dopo un\'adozione è una modifica, l\'adozione no', () async {
+      await g.collega(_qr(_chiavePc));
+      var pc = await _PcFinto.apri(g);
+      await pc.ciao();
+      await pc.manda({'t': 'dammi'});
+      final v = await pc.ricevi();
+      await pc.manda({
+        't': 'prendi',
+        'base': v['token'],
+        'voci': v['voci'],
+        'lapidi': const [],
+        'categorie': const [],
+      });
+      final preso = await pc.ricevi();
+      expect(preso['t'], 'preso');
+
+      pc = await _PcFinto.apri(g);
+      expect((await pc.ciao())['token'], preso['token'], reason: 'niente di nuovo da dire');
+      await s.creaCategoria('Viaggi'); // le voci restano la stessa lista
+      pc = await _PcFinto.apri(g);
+      expect((await pc.ciao())['token'], isNot(preso['token']));
+    });
+
     test('voci illeggibili dal PC: il vault resta com\'era', () async {
       await g.collega(_qr(_chiavePc));
       final pc = await _PcFinto.apri(g);

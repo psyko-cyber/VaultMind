@@ -13,12 +13,14 @@ Nessun dato lascia il dispositivo: questo modulo scrive/legge un singolo file.
 
 from __future__ import annotations
 import os
+import functools
 import json
 import base64
 import tempfile
+import threading
 import time
 import uuid
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, field, asdict, replace
 from typing import List, Optional
 
 from argon2.low_level import hash_secret_raw, Type
@@ -208,14 +210,21 @@ class Credential:
         # I campi aggiunti nel tempo mancano nei vault creati prima: assenti
         # valgono il loro valore predefinito, mai un errore. `uid` assente si
         # ricava dall'id (vedi uid_derivato), `rev` assente vale 1.
+        # I testi si leggono come testi anche se nel file c'è un numero: un tag
+        # che non lo era fermava la ricerca e lo sblocco (pentest del 22/12/2026).
+        def testo(x) -> str:
+            return x if isinstance(x, str) else "" if x is None else str(x)
+
         return Credential(
-            id=d["id"], title=d["title"], tags=d.get("tags", []),
+            id=int(d["id"]), title=testo(d["title"]),
+            tags=[testo(t) for t in d.get("tags") or []],
             critical=bool(d.get("critical", False)),
             category=str(d.get("category") or "").strip(),
             uid=str(d.get("uid") or ""),
             rev=int(d.get("rev") or 1),
             mod=int(d.get("mod") or 0),
-            fields=[Field(label=f.get("label", ""), value=f.get("value", "")) for f in d.get("fields", [])],
+            fields=[Field(label=testo(f.get("label")), value=testo(f.get("value")))
+                    for f in d.get("fields") or []],
             extra={k: v for k, v in d.items() if k not in _CRED_KEYS},
         )
 
@@ -365,14 +374,7 @@ def copia_di_sicurezza(path: str, motivo: str, ogni_s: float = 0.0) -> Optional[
     ms = int(time.time() * 1000) % 1000
     nome = f"vault-{motivo}-{time.strftime('%Y%m%d-%H%M%S')}-{ms:03d}.json"
     dest = os.path.join(d, nome)
-    fd, tmp = tempfile.mkstemp(dir=d, suffix=".tmp")
-    try:
-        with os.fdopen(fd, "wb") as f:
-            f.write(dati)
-        os.replace(tmp, dest)
-    finally:
-        if os.path.exists(tmp):
-            os.remove(tmp)
+    scrivi_atomico(dest, dati)
     for vecchia in stesse[COPIE_PER_MOTIVO - 1:]:
         try:
             os.remove(os.path.join(d, vecchia["nome"]))
@@ -394,14 +396,7 @@ def sostituisci_vault(path: str, testo: str) -> Optional[str]:
     copia = copia_di_sicurezza(path, "ripristino")
     d = os.path.dirname(os.path.abspath(path)) or "."
     os.makedirs(d, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=d, suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(testo)
-        os.replace(tmp, path)
-    finally:
-        if os.path.exists(tmp):
-            os.remove(tmp)
+    scrivi_atomico(path, testo.encode("utf-8"))
     return copia
 
 
@@ -438,11 +433,78 @@ def apri_blob(testo: str, chiave: bytes) -> dict:
     return dati
 
 
+def scrivi_atomico(path: str, dati: bytes) -> None:
+    """Il file o è quello di prima o è quello nuovo, mai uno a metà.
+
+    `fsync` prima del rename: senza, a chi salta la corrente nell'istante
+    sbagliato può restare un file col nome giusto e dentro degli zeri.
+    Il rename si ritenta per poco: su Windows fallisce («Accesso negato») se in
+    quel momento un antivirus o un backup sta leggendo il file.
+    """
+    d = os.path.dirname(os.path.abspath(path)) or "."
+    fd, tmp = tempfile.mkstemp(dir=d, suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(dati)
+            f.flush()
+            os.fsync(f.fileno())
+        for prova in range(6):
+            try:
+                os.replace(tmp, path)
+                break
+            except PermissionError:
+                if prova == 5:
+                    raise
+                time.sleep(0.02 * 2 ** prova)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+
+def _una_alla_volta(f):
+    """Chi cambia il vault lo fa da solo, e se non riesce a scriverlo lascia
+    la memoria com'era.
+
+    Il vault lo toccano più fili insieme: ogni richiesta della pagina gira nel
+    suo, il sync in un altro, il blocco automatico in un terzo. Senza questo
+    lucchetto (pentest del 22/12/2026):
+      - un cambio della master password durante una scrittura del sync poteva
+        lasciare sul disco il salt nuovo con la chiave vecchia: un vault che
+        nessuna delle due password apre;
+      - una voce salvata mentre il sync scriveva la fusione spariva, senza
+        nessun errore.
+    Tornare indietro sull'errore serve perché altrimenti la pagina dice «non
+    salvato» ma la voce resta in memoria, e la scrive il salvataggio dopo.
+    """
+    @functools.wraps(f)
+    def dentro(self, *a, **k):
+        with self._lucchetto:
+            voci = self._entries
+            copie = [replace(c) for c in voci]
+            prima = (self._key, self._salt, voci[:],
+                     list(self._categories), list(self._tombstones),
+                     dict(self._root_extra))
+            try:
+                return f(self, *a, **k)
+            except Exception:
+                (self._key, self._salt, self._entries, self._categories,
+                 self._tombstones, self._root_extra) = prima
+                # Gli stessi oggetti di prima, non copie: li tiene anche
+                # l'indice della ricerca, che altrimenti mostrerebbe la
+                # modifica mai salvata.
+                for c, com_era in zip(self._entries, copie):
+                    c.__dict__.update(com_era.__dict__)
+                raise
+    return dentro
+
+
 class VaultStore:
     """Gestisce un file vault cifrato. Tiene la chiave in RAM dopo unlock()."""
 
     def __init__(self, path: str):
         self.path = path
+        # Rientrante: un metodo che cambia il vault può chiamarne un altro.
+        self._lucchetto = threading.RLock()
         self._key: Optional[bytes] = None
         self._salt: Optional[bytes] = None
         self._entries: List[Credential] = []
@@ -481,6 +543,7 @@ class VaultStore:
         return [dict(t) for t in self._tombstones]
 
     # ---------- creazione / apertura ----------
+    @_una_alla_volta
     def create(self, master: str) -> None:
         """Crea un vault nuovo (vuoto) cifrato con la master password."""
         self._salt = os.urandom(16)
@@ -531,6 +594,7 @@ class VaultStore:
         self._root_extra = {k: v for k, v in data.items()
                             if k not in ("credentials", "categories", "deleted")}
 
+    @_una_alla_volta
     def lock(self) -> None:
         self._key = None
         self._salt = None
@@ -539,10 +603,14 @@ class VaultStore:
         self._tombstones = []
         self._root_extra = {}
 
-    def change_master(self, old: str, new: str) -> None:
+    @_una_alla_volta
+    def change_master(self, old: str, new: str) -> int:
         """Cambia la master password: verifica la vecchia, ri-deriva una nuova
         chiave con un nuovo salt e riscrive il vault. Le voci restano identiche.
-        Solleva WrongPassword se la vecchia password non è corretta."""
+        Solleva WrongPassword se la vecchia password non è corretta.
+
+        Anche le copie automatiche passano alla password nuova (vedi
+        `_ricifra_copie`). Torna quante non ci sono passate."""
         if not self.unlocked:
             raise WrongPassword("Vault bloccato.")
         # verifica la vecchia rileggendo il file con essa
@@ -553,9 +621,41 @@ class VaultStore:
         except Exception as exc:
             raise WrongPassword("La master password attuale non è corretta.") from exc
         # nuova chiave con nuovo salt, poi riscrive
-        self._salt = os.urandom(16)
-        self._key = derive_key(new, self._salt)
+        salt = os.urandom(16)
+        chiave = derive_key(new, salt)
+        self._salt, self._key = salt, chiave
         self._flush()
+        return self._ricifra_copie(old)
+
+    def _ricifra_copie(self, vecchia: str) -> int:
+        """Le copie in `copie/` che si aprono con la master di prima, riscritte
+        con quella nuova. Torna quante NON si sono potute riscrivere.
+
+        Chi cambia la master spesso lo fa perché qualcuno conosce la vecchia, o
+        perché era corta: finché le copie restavano com'erano, la vecchia
+        apriva ancora il vault di ieri, accanto a quello nuovo (pentest del
+        22/12/2026). Non si cancellano: sono la rete di sicurezza dell'utente.
+        Una copia che non si apre nemmeno con la vecchia si lascia stare. Non
+        solleva mai: il cambio è già avvenuto.
+        """
+        chiavi: dict = {}
+        rimaste = 0
+        for c in elenco_copie(self.path):
+            dove = os.path.join(cartella_copie(self.path), c["nome"])
+            try:
+                blob = _leggi_blob(dove)
+                salt = blob["salt"]
+                if salt not in chiavi:
+                    chiavi[salt] = derive_key(vecchia, salt)
+                chiaro = AESGCM(chiavi[salt]).decrypt(
+                    blob["nonce"], blob["ciphertext"], b"vaultmind")
+                scrivi_atomico(dove, self._cifra(chiaro))
+                # La data della copia è ciò che la schermata di blocco mostra
+                # per scegliere: riscriverla non la rende più recente.
+                os.utime(dove, (c["quando"], c["quando"]))
+            except Exception:
+                rimaste += 1
+        return rimaste
 
     # ---------- mutazioni ----------
     @staticmethod
@@ -579,6 +679,7 @@ class VaultStore:
             raise ValueError(f"La categoria «{_norm_category(name)}» non esiste.")
         return esistente
 
+    @_una_alla_volta
     def add(self, title: str, fields: List[dict], tags: List[str],
             critical: bool = False, category: str = "") -> Credential:
         """`fields` è una lista di {"label": ..., "value": ...}, in ordine libero.
@@ -596,6 +697,7 @@ class VaultStore:
         self._flush()
         return cred
 
+    @_una_alla_volta
     def add_many(self, items: List[dict]) -> List[Credential]:
         """Inserisce più voci con UNA sola riscrittura del vault.
 
@@ -641,6 +743,7 @@ class VaultStore:
         self._tombstones.append(
             {"uid": cred.uid, "rev": cred.rev + 1, "mod": dopo(cred.mod)})
 
+    @_una_alla_volta
     def delete(self, cred_id: int) -> None:
         self._require_unlocked()
         voce = self.get(cred_id)
@@ -649,6 +752,7 @@ class VaultStore:
             self._seppellisci(voce)
         self._flush()
 
+    @_una_alla_volta
     def clear(self) -> None:
         """Svuota tutte le voci (mantiene il vault e la chiave: resta sbloccato)."""
         self._require_unlocked()
@@ -658,6 +762,7 @@ class VaultStore:
         self._entries = []
         self._flush()
 
+    @_una_alla_volta
     def update(self, cred_id: int, title: str, fields: List[dict], tags: List[str],
                critical: bool = False, category: str = "") -> Optional[Credential]:
         """Sostituisce titolo/campi/tag di una voce esistente (mantiene id e posizione)."""
@@ -691,6 +796,7 @@ class VaultStore:
             return None
         return next((c for c in self._categories if c.casefold() == n), None)
 
+    @_una_alla_volta
     def add_category(self, name: str) -> str:
         """Crea una categoria vuota e ne restituisce il nome registrato.
 
@@ -708,6 +814,7 @@ class VaultStore:
         self._flush()
         return nome
 
+    @_una_alla_volta
     def rename_category(self, old: str, new: str) -> Optional[str]:
         """Rinomina la categoria e tutte le voci che la portano, con UNA sola
         riscrittura del vault. Torna None se `old` non esiste."""
@@ -729,6 +836,7 @@ class VaultStore:
         self._flush()
         return nuova
 
+    @_una_alla_volta
     def delete_category(self, name: str) -> int:
         """Elimina la categoria e restituisce quante voci ne sono uscite.
 
@@ -750,6 +858,7 @@ class VaultStore:
         self._flush()
         return liberate
 
+    @_una_alla_volta
     def set_category(self, cred_ids: List[int], name: str) -> int:
         """Assegna la categoria a più voci in un colpo solo; `name` vuoto la
         toglie. Torna quante voci sono cambiate davvero.
@@ -797,6 +906,7 @@ class VaultStore:
         """
         return self._root_extra.get(nome)
 
+    @_una_alla_volta
     def imposta_radice(self, nome: str, valore) -> None:
         if nome in ("credentials", "categories", "deleted"):
             raise ValueError(f"«{nome}» non è una chiave libera.")
@@ -807,13 +917,23 @@ class VaultStore:
             self._root_extra[nome] = valore
         self._flush()
 
+    @_una_alla_volta
     def applica_fusione(self, entries: List[Credential], tombstones: List[dict],
-                        categories: List[str]) -> None:
+                        categories: List[str],
+                        se_scritture: Optional[int] = None) -> Optional[int]:
         """Sostituisce il contenuto col risultato di una fusione, in **una sola
         riscrittura**. Il metodo esiste apposta perché non ci sia un momento in
         cui il vault è mezzo fuso: o c'è tutto il nuovo, o è rimasto il vecchio.
+
+        `se_scritture` è il contatore `scritture` letto prima di fondere: se
+        nel frattempo l'utente ha salvato qualcosa, la fusione non lo sa e lo
+        cancellerebbe, quindi non si scrive e si torna `None`. Il confronto sta
+        qui e non in chi chiama perché deve avvenire col lucchetto in mano.
+        Altrimenti torna il contatore dopo questa scrittura.
         """
         self._require_unlocked()
+        if se_scritture is not None and self.scritture != se_scritture:
+            return None
         # Una all'ora al massimo: con un telefono collegato si fonde a ogni
         # modifica, e cinque copie degli ultimi cinque minuti non salvano
         # nessuno da una cancellazione arrivata stamattina.
@@ -822,6 +942,7 @@ class VaultStore:
         self._tombstones = [dict(t) for t in tombstones]
         self._categories = _clean_categories(categories)
         self._flush()
+        return self.scritture
 
     def count_by_category(self) -> dict:
         """Quante voci per categoria, comprese quelle vuote (che devono
@@ -864,11 +985,14 @@ class VaultStore:
             contenuto["categories"] = list(self._categories)
         if self._tombstones:
             contenuto["deleted"] = list(self._tombstones)
-        payload = json.dumps(contenuto).encode("utf-8")
+        scrivi_atomico(self.path, self._cifra(json.dumps(contenuto).encode("utf-8")))
+        self.scritture += 1
+
+    def _cifra(self, payload: bytes) -> bytes:
+        """Il file del vault con dentro `payload`, sotto la chiave di adesso."""
         nonce = os.urandom(12)
-        aes = AESGCM(self._key)
-        ciphertext = aes.encrypt(nonce, payload, b"vaultmind")
-        blob = {
+        ciphertext = AESGCM(self._key).encrypt(nonce, payload, b"vaultmind")
+        return json.dumps({
             "version": 1,
             "kdf": {
                 "alg": "argon2id",
@@ -880,18 +1004,7 @@ class VaultStore:
             "cipher": "aes-256-gcm",
             "nonce": _b64e(nonce),
             "ciphertext": _b64e(ciphertext),
-        }
-        # scrittura atomica: tmp file + rename
-        d = os.path.dirname(os.path.abspath(self.path)) or "."
-        fd, tmp = tempfile.mkstemp(dir=d, suffix=".tmp")
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(blob, f)
-            os.replace(tmp, self.path)
-        finally:
-            if os.path.exists(tmp):
-                os.remove(tmp)
-        self.scritture += 1
+        }).encode("utf-8")
 
 
 # Nessun dato di esempio: un vault appena creato deve essere VUOTO.

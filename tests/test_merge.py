@@ -126,6 +126,20 @@ class TestFusionePura(unittest.TestCase):
         fondi(pc, tel, primo=True)
         self.assertEqual(prima, [(c.uid, c.id, c.title, c.rev) for c in pc.entries + tel.entries])
 
+    def test_un_primo_sync_caduto_non_moltiplica_le_voci(self):
+        # La WiFi cade dopo che il PC ha scritto e prima che il telefono
+        # adotti: al tentativo dopo il telefono manda le stesse voci di prima.
+        pc = Istantanea([voce({"id": 1, "title": "Del PC"})])
+        tel = Istantanea([voce({"id": 1, "title": "Del telefono"})])
+        for _ in range(3):
+            f = fondi(pc, tel, primo=True)
+            pc = Istantanea(f.entries, f.tombstones, f.categories)
+        self.assertEqual(["Del PC", "Del telefono"], sorted(c.title for c in pc.entries))
+        # Due telefoni con lo stesso numero ma contenuti diversi restano due.
+        altro = Istantanea([voce({"id": 1, "title": "Del telefono",
+                                  "fields": [["Password", "altra"]]})])
+        self.assertEqual(3, len(fondi(pc, altro, primo=True).entries))
+
     def test_due_vault_vuoti(self):
         f = fondi(Istantanea([]), Istantanea([]))
         self.assertEqual(([], [], []), (f.entries, f.tombstones, f.categories))

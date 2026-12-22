@@ -229,6 +229,7 @@ class _ModuloVoceState extends State<ModuloVoce> {
       } else {
         await widget.sessione.modificaVoce(
           widget.voce!.id,
+          uid: widget.voce!.uid,
           titolo: _titolo.text,
           campi: campi,
           tags: tags,
@@ -414,6 +415,12 @@ class _ModuloVoceState extends State<ModuloVoce> {
               controller: c.value,
               decoration: const InputDecoration(labelText: 'Valore', isDense: true),
               maxLines: null,
+              // Qui si scrivono le password: la tastiera non deve impararle,
+              // correggerle o suggerirle altrove, né un altro gestore salvarle.
+              enableSuggestions: false,
+              autocorrect: false,
+              enableIMEPersonalizedLearning: false,
+              autofillHints: null,
             ),
           ),
           IconButton(
