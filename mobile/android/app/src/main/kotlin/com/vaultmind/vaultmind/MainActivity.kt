@@ -36,11 +36,16 @@ class MainActivity : FlutterFragmentActivity() {
     /** Vault cifrato in attesa che l'utente scelga dove salvarlo. */
     private var backupDaScrivere: String? = null
 
+    /** La foto pronta, in attesa che l'utente scelga dove salvarla. */
+    private var fotoDaSalvare: File? = null
+
     companion object {
         private const val CODICE_SCEGLI = 4711
         private const val CODICE_SALVA = 4712
         private const val CODICE_QR_FOTOCAMERA = 4713
         private const val CODICE_QR_IMMAGINE = 4714
+        private const val CODICE_SCEGLI_FOTO = 4715
+        private const val CODICE_SALVA_FOTO = 4716
 
         /** Un vault di mille voci sta in 200 KB: oltre questo non e' un backup. */
         private const val MASSIMO_FILE = 20 * 1024 * 1024
@@ -206,6 +211,47 @@ class MainActivity : FlutterFragmentActivity() {
                     startActivityForResult(i, CODICE_QR_IMMAGINE)
                 }
 
+                // ---- backup dentro una foto (Immagini.kt) ----
+                "fotoCartella" -> esito.success(Immagini.cartella(this).path)
+
+                "fotoScegli" -> {
+                    richiestaInCorso = esito
+                    startActivityForResult(
+                        Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "image/*"
+                        }, CODICE_SCEGLI_FOTO)
+                }
+
+                "fotoPixel" -> {
+                    val a = chiamata.arguments as Map<*, *>
+                    inDisparte(esito) {
+                        Immagini.pixel(File(a["da"] as String), File(a["a"] as String),
+                            a["w"] as Int, a["h"] as Int)
+                    }
+                }
+
+                "fotoJpeg" -> {
+                    val a = chiamata.arguments as Map<*, *>
+                    inDisparte(esito) {
+                        Immagini.jpeg(File(a["da"] as String), a["w"] as Int, a["h"] as Int,
+                            File(a["a"] as String))
+                        null
+                    }
+                }
+
+                "fotoSalva" -> {
+                    val a = chiamata.arguments as Map<*, *>
+                    richiestaInCorso = esito
+                    fotoDaSalvare = File(a["percorso"] as String)
+                    startActivityForResult(
+                        Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "image/jpeg"
+                            putExtra(Intent.EXTRA_TITLE, a["nome"] as String)
+                        }, CODICE_SALVA_FOTO)
+                }
+
                 // ---- impronta ----
                 "bioDisponibile" -> esito.success(Biometria.disponibile(this))
                 "bioAttiva" -> esito.success(Biometria.attiva(this))
@@ -296,12 +342,48 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
+    /**
+     * Un lavoro sulle immagini, fuori dal filo dell'interfaccia. Gli errori
+     * restano distinti fino a Dart: «non e' un'immagine» e «manca la memoria»
+     * chiedono due cose diverse. `OutOfMemoryError` non e' una `Exception`, e
+     * senza nominarlo chiuderebbe l'app.
+     */
+    private fun inDisparte(esito: MethodChannel.Result, lavoro: () -> Any?) {
+        thread {
+            var errore: String? = null
+            var dettaglio: String? = null
+            val r = try {
+                lavoro()
+            } catch (e: OutOfMemoryError) {
+                errore = "memoria"
+                null
+            } catch (e: Immagini.TroppoGrande) {
+                errore = "grande"
+                null
+            } catch (e: Immagini.NonLeggibile) {
+                errore = "lettura"
+                null
+            } catch (e: Immagini.Spazio) {
+                errore = "spazio"
+                null
+            } catch (e: Exception) {
+                errore = "immagine"
+                dettaglio = e.message
+                null
+            }
+            runOnUiThread {
+                if (errore != null) esito.error(errore, dettaglio, null) else esito.success(r)
+            }
+        }
+    }
+
     @Deprecated("onActivityResult resta la via per ACTION_OPEN_DOCUMENT da un'Activity")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != CODICE_SCEGLI && requestCode != CODICE_SALVA &&
-            requestCode != CODICE_QR_FOTOCAMERA && requestCode != CODICE_QR_IMMAGINE
+            requestCode != CODICE_QR_FOTOCAMERA && requestCode != CODICE_QR_IMMAGINE &&
+            requestCode != CODICE_SCEGLI_FOTO && requestCode != CODICE_SALVA_FOTO
         ) return
         val esito = richiestaInCorso ?: return
         richiestaInCorso = null
@@ -336,6 +418,52 @@ class MainActivity : FlutterFragmentActivity() {
                 else esito.error("nessun_qr", null, null)
             } catch (e: Exception) {
                 esito.error("immagine", null, null)
+            }
+            return
+        }
+
+        if (requestCode == CODICE_SCEGLI_FOTO) {
+            val uri = data?.data
+            if (resultCode != Activity.RESULT_OK || uri == null) {
+                esito.success(null)   // annullato
+                return
+            }
+            val scelta = File(File(cacheDir, "foto").apply { mkdirs() }, "scelta")
+            inDisparte(esito) {
+                val flusso = try {
+                    contentResolver.openInputStream(uri)!!
+                } catch (e: Exception) {
+                    throw Immagini.NonLeggibile(e)
+                }
+                flusso.use { Immagini.copia(it, scelta) }
+                mapOf("percorso" to scelta.path, "misure" to Immagini.misure(scelta))
+            }
+            return
+        }
+
+        if (requestCode == CODICE_SALVA_FOTO) {
+            val foto = fotoDaSalvare
+            fotoDaSalvare = null
+            val uri = data?.data
+            if (resultCode != Activity.RESULT_OK || uri == null || foto == null) {
+                esito.success(null)   // annullato
+                return
+            }
+            inDisparte(esito) {
+                // Prima si apre la nostra, poi si svuota la destinazione: al
+                // contrario, se la nostra non ci fosse piu', resterebbe un
+                // file vuoto che sembra un backup.
+                foto.inputStream().use { qui ->
+                    contentResolver.openOutputStream(uri, "wt")!!.use { qui.copyTo(it) }
+                }
+                // Si rilegge da dove e' finita. Certi posti (un cloud, una
+                // chiavetta) non lo permettono: allora si dice «scritta», e
+                // non «controllata».
+                try {
+                    if (Immagini.uguali(this, uri, foto)) "controllata" else "diversa"
+                } catch (e: Exception) {
+                    "scritta"
+                }
             }
             return
         }

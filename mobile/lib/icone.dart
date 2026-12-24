@@ -96,10 +96,18 @@ class IconaVM extends StatelessWidget {
         IconTheme.of(context).color ??
         DefaultTextStyle.of(context).style.color ??
         const Color(0xFF000000);
-    return SizedBox(
-      width: size,
-      height: size,
-      child: CustomPaint(painter: _PittoreIcona(nome, c)),
+    // Centrata, non solo misurata: chi la ospita puo' imporre un minimo suo
+    // (il `prefixIcon` dei campi vuole 48 px), e un SizedBox da solo si
+    // allargava fin li', con l'icona gigante. I fattori a 1 la lasciano
+    // grande `size` dovunque nessuno imponga niente.
+    return Center(
+      widthFactor: 1,
+      heightFactor: 1,
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: CustomPaint(painter: _PittoreIcona(nome, c)),
+      ),
     );
   }
 }

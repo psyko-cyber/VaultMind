@@ -190,6 +190,99 @@ Future<RisultatoQr> _leggiQr(String metodo, Map<String, Object?>? argomenti) asy
   }
 }
 
+// ------------------------------------------------------- backup in una foto
+
+/// Perché una foto non si è potuta aprire o scrivere.
+enum GuastoFoto { nonImmagine, troppoGrande, memoria, lettura, spazio }
+
+class ErroreFoto implements Exception {
+  final GuastoFoto guasto;
+  const ErroreFoto(this.guasto);
+
+  @override
+  String toString() => switch (guasto) {
+        GuastoFoto.nonImmagine =>
+          'Questo file non si apre come immagine. Scegline un altro.',
+        GuastoFoto.troppoGrande =>
+          'Questo file supera i 64 MB: non sembra una foto. Scegline un altro.',
+        GuastoFoto.memoria => 'Il telefono non ha abbastanza memoria libera per '
+            'questa foto. Chiudi qualche app e riprova.',
+        GuastoFoto.lettura => 'Non riesco a leggere il file da dove sta. Se è '
+            'su un cloud controlla la connessione, poi riprova: la foto può '
+            'essere a posto.',
+        GuastoFoto.spazio => 'Sul telefono non c\'è abbastanza spazio libero. '
+            'Liberane un po\' (bastano 300 MB) e riprova.',
+      };
+}
+
+/// Una foto scelta, copiata **byte per byte** nella cartella di lavoro, con le
+/// misure che ha a schermo (cioè già raddrizzata).
+typedef FotoScelta = ({String percorso, int w, int h});
+
+Future<T?> _foto<T>(String metodo, [Object? argomenti]) async {
+  try {
+    return await _canale.invokeMethod<T>(metodo, argomenti);
+  } on PlatformException catch (e) {
+    throw ErroreFoto(switch (e.code) {
+      'memoria' => GuastoFoto.memoria,
+      'grande' => GuastoFoto.troppoGrande,
+      'lettura' => GuastoFoto.lettura,
+      'spazio' => GuastoFoto.spazio,
+      _ => GuastoFoto.nonImmagine,
+    });
+  }
+}
+
+/// La cartella di lavoro, **svuotata**: si chiama all'inizio e alla fine.
+Future<String> cartellaFoto() async => (await _foto<String>('fotoCartella'))!;
+
+/// `null` se l'utente ha annullato.
+Future<FotoScelta?> scegliFoto() async {
+  final r = await _foto<Map<Object?, Object?>>('fotoScegli');
+  if (r == null) return null;
+  final m = (r['misure'] as List).cast<int>();
+  return (percorso: r['percorso'] as String, w: m[0], h: m[1]);
+}
+
+/// Decodifica [da] e ne scrive i pixel RGBA nel file [a]. Con [w] e [h] la
+/// foto riempie quella misura; senza, resta della sua. Torna la misura vera.
+Future<({int w, int h})> pixelDellaFoto(String da, String a,
+    {int w = 0, int h = 0}) async {
+  final m = (await _foto<List<Object?>>(
+          'fotoPixel', {'da': da, 'a': a, 'w': w, 'h': h}))!
+      .cast<int>();
+  return (w: m[0], h: m[1]);
+}
+
+/// I pixel RGBA del file [da] in un JPG.
+Future<void> jpegDaiPixel(String da, int w, int h, String a) =>
+    _foto<void>('fotoJpeg', {'da': da, 'w': w, 'h': h, 'a': a});
+
+enum EsitoSalvaFoto {
+  annullato,
+
+  /// Scritta, e riletta da dov'è finita: è identica.
+  controllata,
+
+  /// Scritta, ma da lì non si lascia rileggere.
+  scritta,
+
+  /// Riletta, e non è la stessa.
+  diversa,
+}
+
+/// Salva la foto pronta dove decide l'utente, col selettore di sistema.
+Future<EsitoSalvaFoto> salvaFoto(String percorso, String nome) async {
+  final String? r;
+  try {
+    r = await _canale.invokeMethod<String>(
+        'fotoSalva', {'percorso': percorso, 'nome': nome});
+  } on PlatformException {
+    return EsitoSalvaFoto.diversa; // spazio finito, permesso negato
+  }
+  return r == null ? EsitoSalvaFoto.annullato : EsitoSalvaFoto.values.byName(r);
+}
+
 // ---------------------------------------------------------------- impronta
 
 /// Il telefono ha un lettore di impronte utilizzabile?

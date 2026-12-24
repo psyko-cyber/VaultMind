@@ -7,11 +7,16 @@
 /// Dalla 7.1 l'elenco è raggruppato per categoria, con un filtro per
 /// categoria sopra, e una voce non si apre più sul posto: il tocco porta alla
 /// sua schermata (`voce.dart`), come il dettaglio accanto all'elenco sul PC.
+///
+/// Dalla 7.6, quando le voci sono molte e in un solo ordine alfabetico, sul
+/// bordo destro ci sono le lettere ([LettereLaterali]).
 library;
 
 import 'dart:async';
+import 'dart:math' show max, min;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 
 import '../impostazioni.dart';
 import '../ricerca.dart';
@@ -38,6 +43,7 @@ class SezioneDatabase extends StatefulWidget {
 
 class _SezioneDatabaseState extends State<SezioneDatabase> {
   final _ricerca = TextEditingController();
+  final _scorri = ScrollController();
   List<Credenziale> _trovate = const [];
   Timer? _attesa;
 
@@ -62,6 +68,7 @@ class _SezioneDatabaseState extends State<SezioneDatabase> {
   void dispose() {
     _attesa?.cancel();
     _ricerca.dispose();
+    _scorri.dispose();
     super.dispose();
   }
 
@@ -83,6 +90,18 @@ class _SezioneDatabaseState extends State<SezioneDatabase> {
   void _cerca() {
     if (!mounted) return;
     setState(_aggiornaTrovate);
+    _inCima();
+  }
+
+  /// Un elenco diverso si guarda dall'inizio: cercando, la voce giusta è la
+  /// prima, e restava nascosta sopra lo schermo se si era già scesi.
+  void _inCima() {
+    if (_scorri.hasClients) _scorri.jumpTo(0);
+  }
+
+  void _filtra(String? categoria) {
+    setState(() => _filtro = categoria);
+    _inCima();
   }
 
   /// Il filtro di categoria: `null` = tutte.
@@ -114,7 +133,7 @@ class _SezioneDatabaseState extends State<SezioneDatabase> {
     }
     if (inCima.isNotEmpty) {
       out
-        ..add(_Testata('Fissate', inCima.length))
+        ..add(_Testata('Fissate', inCima.length, fissate: true))
         ..addAll(inCima);
     }
 
@@ -127,7 +146,8 @@ class _SezioneDatabaseState extends State<SezioneDatabase> {
     for (final g in [...vault.categorie, '']) {
       final voci = gruppi[g];
       if (voci == null) continue;
-      voci.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+      final chiavi = {for (final c in voci) c: chiaveAlfabetica(c.title)};
+      voci.sort((a, b) => chiavi[a]!.compareTo(chiavi[b]!));
       // Senza nessuna categoria nel vault, un'intestazione «Senza
       // categoria» sopra tutto direbbe solo una cosa ovvia.
       if (g.isNotEmpty || gruppi.length > 1 || inCima.isNotEmpty) {
@@ -136,6 +156,25 @@ class _SezioneDatabaseState extends State<SezioneDatabase> {
       out.addAll(voci);
     }
     return out;
+  }
+
+  /// L'elenco pronto da disegnare. Si rifà solo se è cambiato qualcosa da cui
+  /// dipende: ordinare 800 voci a ogni ridisegno della casa non serve.
+  (Object, _Elenco)? _pronto;
+
+  _Elenco _elenco(BuildContext context, Vault vault) {
+    final misure = MisureRiga.di(context);
+    final testata = _IntestazioneGruppo.altezza(context);
+    final da = (vault, _filtro, impostazioni.value.pinnate, _trovate,
+        _ricerca.text.trim().isEmpty, misure, testata);
+    if (_pronto case (final Object prima, final e) when prima == da) return e;
+    final elementi = _elementi(vault);
+    final e = _Elenco(
+        elementi,
+        [for (final x in elementi) x is Credenziale ? misure.di(x) : testata],
+        _ricerca.text.trim().isEmpty ? lettereDi(elementi) : const {});
+    _pronto = (da, e);
+    return e;
   }
 
   Future<void> _nuova() async {
@@ -187,7 +226,9 @@ class _SezioneDatabaseState extends State<SezioneDatabase> {
           ),
           if (filtri.isNotEmpty)
             SizedBox(
-              height: 48,
+              // 14 px di margini più il filtro, che cresce col testo.
+              height: 14 +
+                  max(34, MediaQuery.textScalerOf(context).scale(13) * 1.43 + 6),
               child: ListView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.fromLTRB(14, 8, 14, 6),
@@ -195,13 +236,13 @@ class _SezioneDatabaseState extends State<SezioneDatabase> {
                   _Filtro(
                     testo: 'Tutte · ${vault.credenziali.length}',
                     scelto: _filtro == null,
-                    onTocco: () => setState(() => _filtro = null),
+                    onTocco: () => _filtra(null),
                   ),
                   for (final f in filtri)
                     _Filtro(
                       testo: f,
                       scelto: _filtro == f,
-                      onTocco: () => setState(() => _filtro = f),
+                      onTocco: () => _filtra(f),
                     ),
                 ],
               ),
@@ -212,7 +253,8 @@ class _SezioneDatabaseState extends State<SezioneDatabase> {
             child: ValueListenableBuilder<Impostazioni>(
               valueListenable: impostazioni,
               builder: (context, _, _) {
-                final elementi = _elementi(vault);
+                final elenco = _elenco(context, vault);
+                final elementi = elenco.elementi;
                 if (elementi.isEmpty) {
                   return Center(
                     child: Padding(
@@ -239,19 +281,50 @@ class _SezioneDatabaseState extends State<SezioneDatabase> {
                     border: Border.all(color: context.cBordo),
                   ),
                   clipBehavior: Clip.antiAlias,
-                  child: ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(6, 6, 6, 90),
-                    itemCount: elementi.length,
-                    itemBuilder: (_, i) {
-                      final e = elementi[i];
-                      if (e is _Testata) return _IntestazioneGruppo(e);
-                      final c = e as Credenziale;
-                      return RigaVoce(
-                          key: ValueKey(c.id),
-                          credenziale: c,
-                          sessione: widget.sessione);
-                    },
-                  ),
+                  child: LayoutBuilder(builder: (context, spazio) {
+                    // Le lettere si fermano sopra il «+» (56 px e i suoi
+                    // margini). In orizzontale, o con la tastiera aperta, non
+                    // resta posto per toccarne una: allora niente.
+                    const sottoIlPiu = 84.0;
+                    final lettere = elenco.lettere.isNotEmpty &&
+                        spazio.maxHeight - sottoIlPiu >= 150;
+                    return Stack(
+                      children: [
+                        ListView.builder(
+                          controller: _scorri,
+                          padding: EdgeInsets.fromLTRB(_Elenco.sopra, _Elenco.sopra,
+                              lettere ? LettereLaterali.larghezza : 6, 90),
+                          itemCount: elementi.length,
+                          // Le altezze si sanno già: Flutter non deve
+                          // costruire tutte le righe in mezzo per sapere dove
+                          // comincia la «S».
+                          itemExtentBuilder: (i, _) =>
+                              i < elenco.altezze.length ? elenco.altezze[i] : null,
+                          itemBuilder: (_, i) {
+                            final e = elementi[i];
+                            if (e is _Testata) return _IntestazioneGruppo(e);
+                            final c = e as Credenziale;
+                            return RigaVoce(
+                                key: ValueKey(c.id),
+                                credenziale: c,
+                                sessione: widget.sessione);
+                          },
+                        ),
+                        if (lettere)
+                          Positioned(
+                            top: 10,
+                            right: 0,
+                            bottom: sottoIlPiu,
+                            child: LettereLaterali(
+                              lettere: elenco.lettere.keys.toList(),
+                              onLettera: (l) => _scorri.jumpTo(min(
+                                  elenco.inizio(elenco.lettere[l]!),
+                                  _scorri.position.maxScrollExtent)),
+                            ),
+                          ),
+                      ],
+                    );
+                  }),
                 );
               },
             ),
@@ -262,19 +335,272 @@ class _SezioneDatabaseState extends State<SezioneDatabase> {
   }
 }
 
+/// L'elenco pronto: cosa c'è, quanto è alto ogni pezzo, dove comincia ogni
+/// lettera (vuoto se l'ordine non è uno solo).
+class _Elenco {
+  final List<Object> elementi;
+  final List<double> altezze;
+  final Map<String, int> lettere;
+  const _Elenco(this.elementi, this.altezze, this.lettere);
+
+  /// Il margine sopra la prima riga.
+  static const sopra = 6.0;
+
+  /// A che punto dello scorrimento sta l'elemento [i]. La prima riga di un
+  /// gruppo porta con sé la sua intestazione.
+  double inizio(int i) {
+    if (i > 0 && elementi[i - 1] is _Testata) i--;
+    if (i == 0) return 0;
+    var y = sopra;
+    for (var j = 0; j < i; j++) {
+      y += altezze[j];
+    }
+    return y;
+  }
+}
+
+/// Sotto queste voci si scorre col dito e si fa prima.
+const _minimoPerLettere = 40;
+
+const _accenti = {
+  'à': 'a', 'á': 'a', 'â': 'a', 'ä': 'a', 'ã': 'a', 'å': 'a',
+  'è': 'e', 'é': 'e', 'ê': 'e', 'ë': 'e',
+  'ì': 'i', 'í': 'i', 'î': 'i', 'ï': 'i',
+  'ò': 'o', 'ó': 'o', 'ô': 'o', 'ö': 'o', 'õ': 'o',
+  'ù': 'u', 'ú': 'u', 'û': 'u', 'ü': 'u',
+  'ç': 'c', 'ñ': 'n',
+};
+final _accentata = RegExp('[${_accenti.keys.join()}]');
+
+/// Come si ordina un titolo: senza maiuscole né accenti, o «Èlite» finirebbe
+/// dopo la Z e la sua lettera porterebbe nel posto sbagliato.
+String chiaveAlfabetica(String titolo) => titolo
+    .trim()
+    .toLowerCase()
+    .replaceAllMapped(_accentata, (m) => _accenti[m[0]]!);
+
+/// Da che elemento comincia ogni lettera, nell'ordine dell'elenco. Cifre e
+/// simboli stanno sotto «#». Vuoto quando le lettere non servirebbero: poche
+/// voci, o più gruppi — ognuno ricomincia dalla A, e una «M» ne avrebbe sei.
+Map<String, int> lettereDi(List<Object> elementi) {
+  var da = 0;
+  final testate = [
+    for (var i = 0; i < elementi.length; i++)
+      if (elementi[i] is _Testata) i
+  ];
+  // Le fissate stanno in cima nell'ordine in cui sono state fissate: le
+  // lettere parlano del gruppo che viene dopo.
+  if (testate.isNotEmpty) {
+    final fissate = (elementi[testate.first] as _Testata).fissate;
+    if (testate.length > (fissate ? 2 : 1)) return const {};
+    if (fissate && testate.length < 2) return const {};
+    da = testate.last + 1;
+  }
+  if (elementi.length - da < _minimoPerLettere) return const {};
+  final out = <String, int>{};
+  for (var i = da; i < elementi.length; i++) {
+    final k = chiaveAlfabetica((elementi[i] as Credenziale).title);
+    final prima = k.isEmpty ? 0 : k.codeUnitAt(0);
+    final l = prima >= 97 && prima <= 122 ? k[0].toUpperCase() : '#';
+    out.putIfAbsent(l, () => i);
+  }
+  return out.length < 4 ? const {} : out;
+}
+
+/// Le lettere sul bordo destro: si tocca o si trascina, l'elenco ci va e la
+/// lettera compare grande accanto al dito, che altrimenti la copre.
+///
+/// Hanno una colonna loro, che l'elenco lascia libera: nessuna riga perde un
+/// pezzo dove toccarla. Se lo schermo è basso se ne scrive una ogni due o tre,
+/// ma col dito ci si ferma su tutte.
+class LettereLaterali extends StatefulWidget {
+  final List<String> lettere;
+  final void Function(String) onLettera;
+  const LettereLaterali(
+      {super.key, required this.lettere, required this.onLettera});
+
+  static const larghezza = 30.0;
+
+  @override
+  State<LettereLaterali> createState() => _LettereLateraliState();
+}
+
+class _LettereLateraliState extends State<LettereLaterali> {
+  /// La lettera sotto il dito, e l'ultima a cui si è andati (per chi usa un
+  /// lettore di schermo, che le percorre una alla volta).
+  int? _dito;
+  int _ultima = 0;
+  Timer? _spegni;
+
+  @override
+  void didUpdateWidget(LettereLaterali v) {
+    super.didUpdateWidget(v);
+    final fine = widget.lettere.length - 1;
+    if (_ultima > fine) _ultima = fine;
+    if (_dito != null && _dito! > fine) _dito = null;
+  }
+
+  @override
+  void dispose() {
+    _spegni?.cancel();
+    super.dispose();
+  }
+
+  void _vai(int i) {
+    _spegni?.cancel();
+    if (i == _dito) return;
+    HapticFeedback.selectionClick();
+    setState(() => _dito = _ultima = i);
+    widget.onLettera(widget.lettere[i]);
+  }
+
+  /// Dopo un tocco secco la lettera grande resta un attimo, o non la si vede.
+  void _lascia() {
+    _spegni?.cancel();
+    _spegni = Timer(const Duration(milliseconds: 450), () {
+      if (mounted) setState(() => _dito = null);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final quante = widget.lettere.length;
+    final k = context.cristallo;
+    return LayoutBuilder(builder: (context, spazio) {
+      final passo = min(spazio.maxHeight / quante, 22.0);
+      final alto = passo * quante;
+      // Quante righe di testo ci stanno senza toccarsi.
+      final ogni = (13 / passo).ceil();
+      final sopra = (spazio.maxHeight - alto) / 2;
+      int quale(double y) => (y / passo).floor().clamp(0, quante - 1);
+      final dito = _dito;
+      const lente = 60.0;
+
+      Widget lettera(int i) => Positioned(
+            top: passo * i + passo / 2 - 8,
+            left: 0,
+            right: 0,
+            height: 16,
+            child: Center(
+              child: Text(widget.lettere[i],
+                  textScaler: TextScaler.noScaling,
+                  style: TextStyle(
+                      fontSize: 11,
+                      height: 1,
+                      fontWeight: FontWeight.w600,
+                      color: i == dito ? context.cAccento : context.cTenue)),
+            ),
+          );
+
+      return SizedBox(
+        // Largo quanto la lente, ma si tocca solo la colonna delle lettere:
+        // il resto lascia passare il dito alle righe.
+        width: LettereLaterali.larghezza + 14 + lente,
+        child: Stack(
+          children: [
+            Positioned(
+              right: 0,
+              top: sopra,
+              width: LettereLaterali.larghezza,
+              height: alto,
+              child: Semantics(
+                slider: true,
+                label: 'Vai alla lettera',
+                value: widget.lettere[_ultima],
+                increasedValue: widget.lettere[min(_ultima + 1, quante - 1)],
+                decreasedValue: widget.lettere[max(_ultima - 1, 0)],
+                onIncrease: () {
+                  _vai(min(_ultima + 1, quante - 1));
+                  _lascia();
+                },
+                onDecrease: () {
+                  _vai(max(_ultima - 1, 0));
+                  _lascia();
+                },
+                excludeSemantics: true,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onVerticalDragDown: (d) => _vai(quale(d.localPosition.dy)),
+                  onVerticalDragUpdate: (d) => _vai(quale(d.localPosition.dy)),
+                  onVerticalDragEnd: (_) => _lascia(),
+                  onVerticalDragCancel: _lascia,
+                  child: Stack(
+                    children: [
+                      for (var i = 0; i < quante; i += ogni) lettera(i),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (dito != null)
+              Positioned(
+                left: 0,
+                top: (sopra + passo * dito + passo / 2 - lente / 2)
+                    .clamp(0.0, max(0.0, spazio.maxHeight - lente)),
+                width: lente,
+                height: lente,
+                child: IgnorePointer(
+                  child: ExcludeSemantics(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                          gradient: k.sfumatura,
+                          borderRadius: BorderRadius.circular(18)),
+                      child: Center(
+                        child: Text(widget.lettere[dito],
+                            textScaler: TextScaler.noScaling,
+                            style: TextStyle(
+                                fontFamily: 'Space Grotesk',
+                                fontSize: 30,
+                                height: 1,
+                                fontWeight: FontWeight.w600,
+                                color: k.suNeon)),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+    });
+  }
+}
+
 /// L'intestazione di un gruppo nell'elenco.
 class _Testata {
   final String titolo;
   final int quante;
-  const _Testata(this.titolo, this.quante);
+
+  /// Il gruppo in cima, che non è in ordine alfabetico.
+  final bool fissate;
+  const _Testata(this.titolo, this.quante, {this.fissate = false});
 }
 
 class _IntestazioneGruppo extends StatelessWidget {
   final _Testata t;
   const _IntestazioneGruppo(this.t);
 
+  static TextStyle _titolo(BuildContext context) => Theme.of(context)
+      .textTheme
+      .bodyMedium!
+      .merge(TextStyle(
+          fontSize: 13, fontWeight: FontWeight.w600, color: context.cTenue));
+
+  static TextStyle _numero(BuildContext context) => Theme.of(context)
+      .textTheme
+      .bodyMedium!
+      .merge(TextStyle(
+          fontFamily: 'JetBrains Mono', fontSize: 12, color: context.cTenue));
+
+  /// Quanto è alta, saputo prima di disegnarla (vedi [MisureRiga]).
+  static double altezza(BuildContext context) => (18 +
+          max(MisureRiga.altezzaTesto(context, _titolo(context)),
+              MisureRiga.altezzaTesto(context, _numero(context))))
+      .ceilToDouble();
+
   @override
   Widget build(BuildContext context) {
+    final titolo = _titolo(context), numero = _numero(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 14, 10, 4),
       child: Semantics(
@@ -283,18 +609,14 @@ class _IntestazioneGruppo extends StatelessWidget {
           children: [
             Flexible(
               child: Text(t.titolo,
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: context.cTenue)),
+                  strutStyle: MisureRiga.strut(titolo),
+                  style: titolo),
             ),
             const SizedBox(width: 8),
             Text('${t.quante}',
-                style: TextStyle(
-                    fontFamily: 'JetBrains Mono',
-                    fontSize: 12,
-                    color: context.cTenue)),
+                strutStyle: MisureRiga.strut(numero), style: numero),
           ],
         ),
       ),

@@ -25,6 +25,7 @@ import 'dialoghi.dart';
 import 'foglio_generatore.dart';
 import 'importa_csv.dart';
 import 'modulo_voce.dart';
+import 'salva_foto.dart';
 import 'scheda_voce.dart'
     show avvisoAppunti, copiaNegliAppunti, copiaRifiutata;
 import 'sincronizza.dart';
@@ -271,6 +272,17 @@ class _SchermataImpostazioniState extends State<SchermataImpostazioni> {
                 style: TextStyle(fontSize: 12, color: context.cTenue)),
             onTap: _backup,
           ),
+          // Nel browser no: i pixel passano da Android (`foto_io.dart`).
+          if (!kIsWeb)
+            ListTile(
+              leading: IconaVM(Icone.immagine, color: context.cTenue),
+              title: const Text('Salva in una foto'),
+              subtitle: Text(
+                  'Il backup nascosto dentro una foto, da tenere dove vuoi. Si riapre con la master password.',
+                  style: TextStyle(fontSize: 12, color: context.cTenue)),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => SchermataSalvaFoto(sessione: widget.sessione))),
+            ),
           // Prima del backup: chi arriva da un altro gestore cerca questa, e
           // le due righe insieme dicono la differenza (CSV in chiaro di un
           // altro programma, che si aggiunge; vault cifrato, che sostituisce).

@@ -155,7 +155,8 @@ foreach ($f in @("run.bat","run.ps1","INIZIA DA QUI.txt","requirements.txt",
   Copy-Item (Join-Path $WIN $f) $root
 }
 Copy-Item (Join-Path $WIN "app\*.py") "$root\app"
-Copy-Item (Join-Path $WIN "app\web\*") "$root\app\web"
+# -Recurse: senza, web\fonts arrivava vuota e la copia dal sorgente era senza font.
+Copy-Item (Join-Path $WIN "app\web\*") "$root\app\web" -Recurse
 
 # Controllo NON negoziabile: un vault non deve mai finire in un pacchetto che
 # si spedisce. Meglio fermare il rilascio che consegnare credenziali.

@@ -1,0 +1,30 @@
+{
+ "master": "vettore-di-prova-2026",
+ "quando": 1782316800000,
+ "taglie": [
+  [
+   384,
+   8
+  ]
+ ],
+ "contenuto": {
+  "credentials": [
+   {
+    "id": 1,
+    "title": "Caffè",
+    "tags": [],
+    "critical": false,
+    "fields": [
+     {
+      "label": "password",
+      "value": "però€🔑"
+     }
+    ]
+   }
+  ],
+  "chiave_del_futuro": [
+   1,
+   2
+  ]
+ }
+}

@@ -225,8 +225,11 @@ class _Benvenuto extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            // Un titolo di 27 px al doppio spezzava «pomeriggio?».
             Text('Cosa ti serve $quando?',
                 textAlign: TextAlign.center,
+                textScaler:
+                    MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.5),
                 style: const TextStyle(
                     fontFamily: 'Space Grotesk',
                     fontSize: 27,

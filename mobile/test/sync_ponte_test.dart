@@ -302,6 +302,9 @@ void main() {
 
       pc = await _PcFinto.apri(g);
       expect((await pc.ciao())['token'], preso['token'], reason: 'niente di nuovo da dire');
+      // Come il PC vero: senza, il telefono lo aspetta 20 secondi e tiene in
+      // coda il prossimo, che scade nello stesso istante. A volte prima.
+      await pc.manda({'t': 'fine'});
       await s.creaCategoria('Viaggi'); // le voci restano la stessa lista
       pc = await _PcFinto.apri(g);
       expect((await pc.ciao())['token'], isNot(preso['token']));

@@ -87,7 +87,14 @@
        prisma. --acc e' il neon-2 usato come colore di testo. */
     --neon-1:#8C7CFF; --neon-2:#3CE2FF; --neon-3:#FF5AD9; --su-neon:#060418;
     --acc:var(--neon-2); --acc-su:var(--su-neon); --acc-velo:rgba(60,226,255,.12);
-    --vio:var(--neon-1); --vio-pieno:#5B48E6;
+    --vio:var(--neon-1);
+    /* Le otto coppie dei monogrammi, una per categoria (vedi `tinta`). Sono
+       quelle di tests/vettore/tinte.json, uguali sul telefono: il contrasto
+       della lettera su tutta la sfumatura e' misurato li'. */
+    --da0:#A99CFF; --a0:#6FB7FF; --da1:#3CE2FF; --a1:#5FF0C0;
+    --da2:#FF9CCB; --a2:#C39BFF; --da3:#6FE7A0; --a3:#B9F06A;
+    --da4:#FFD166; --a4:#FFA36B; --da5:#FF9A8B; --a5:#FF8FC0;
+    --da6:#8FB4FF; --a6:#6FE3FF; --da7:#E6E27A; --a7:#8FE3A0;
     --ok:#46E9B2; --ok-velo:rgba(70,233,178,.10);
     /* Rosso e giallo erano scritti a mano (#FCA5A5, #FBBF24) in venti punti e
        nessuno dei due era corretto dal tema chiaro: finivano su bianco a
@@ -256,7 +263,14 @@
   }
 
   /* lock */
-  #lock{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+  #lock{position:fixed;inset:0;display:flex;padding:16px;overflow-y:auto}
+  /* Al centro coi margini e non con align-items: al primo avvio, nella
+     finestra piu' piccola, il riquadro e' piu' alto e in alto si tagliava. */
+  #lock > .lockbox{margin:auto}
+  @media (max-height:700px){
+    .lockbox:has(.firstrun:not(.hidden)){padding-top:24px;padding-bottom:22px}
+    .lockbox:has(.firstrun:not(.hidden)) .gemma{display:none}
+  }
   .card{background:var(--s2);border:1px solid var(--brd);border-radius:var(--r-xl);
     box-shadow:var(--el2),inset 0 1px 0 var(--gl-luce)}
   /* La porta del vault: l'unica scheda di vetro vero (sfoca la costellazione
@@ -285,6 +299,7 @@
   .campo-neon input:focus-visible{box-shadow:none}
   .link-btn{margin-top:16px;color:var(--t2);font:500 14px var(--body);transition:color var(--dur1) var(--ease)}
   .link-btn:hover{color:var(--neon-2)}
+  .altre-vie{display:flex;flex-wrap:wrap;justify-content:center;gap:0 22px}
   /* Il pulsante-icona piccolo dentro un campo o una riga (occhio, copia,
      apri). Senza bordo: in una riga di tre farebbe una griglia di scatole. */
   .azione{width:32px;height:32px;border-radius:10px;display:inline-grid;place-items:center;flex:0 0 auto;color:var(--t2);
@@ -323,9 +338,8 @@
   .btn.fantasma{background:transparent;border:1px solid var(--brd-forte);color:var(--t2);margin-top:8px;box-shadow:none}
   .btn.fantasma:hover{background:color-mix(in srgb,var(--t1) 5%,transparent);border-color:color-mix(in srgb,var(--neon-2) 50%,transparent);color:var(--t1);box-shadow:none}
   .btn.tratteggiato{background:transparent;border:1px dashed var(--acc);color:var(--acc);margin-top:0;box-shadow:none}
-  .btn.tratteggiato.vio{border-color:var(--vio);color:var(--vio)}
   .btn.compatto{padding:8px;width:auto}
-  .btn.pieno-vio{background:var(--vio-pieno);color:#fff;box-shadow:var(--el1)}
+  .btn.pericolo{background:var(--err);color:var(--s0);box-shadow:none}
   .hint{font-size:11px;color:var(--t3);margin-top:12px;line-height:1.4}
   .err{color:var(--err);font-size:12px;margin-top:8px;font-family:var(--mono)}
   /* avviso di primo avvio: il vault non esiste ancora, la password va CREATA */
@@ -333,11 +347,10 @@
     background:color-mix(in srgb,var(--acc) 7%,transparent);border:1px solid color-mix(in srgb,var(--acc) 35%,transparent);color:var(--t2)}
   .firstrun b{color:var(--acc);display:block;margin-bottom:3px}
 
-  /* barra di avanzamento (import, operazioni lunghe).
-     Sticky: con l'anteprima lunga si e' scrollati in fondo, sul pulsante Salva,
-     e una barra in cima al modale non la vedrebbe nessuno. */
-  #impProgress{position:sticky;top:0;z-index:5;background:var(--s2);
-    padding:10px 0 12px;border-bottom:1px solid var(--brd)}
+  /* barra di avanzamento (import, operazioni lunghe). Quella dell'import sta
+     fra la testata e il corpo, che e' l'unico a scorrere: con l'anteprima
+     lunga si e' in fondo, sul pulsante Salva, e si vede lo stesso. */
+  #impProgress{flex:0 0 auto;padding:0 24px 14px}
   .prg{height:6px;border-radius:6px;background:var(--brd);overflow:hidden}
   .prg i{display:block;height:100%;width:0;background:var(--acc);border-radius:6px;transition:width .15s linear}
   /* indeterminata: usata quando il lavoro e' lato server e non sappiamo la percentuale */
@@ -385,7 +398,7 @@
   /* Il saluto: l'unico testo che non sta su vetro, quindi un velo dietro
      attenua i punti della costellazione che gli passano sotto. */
   .benvenuto{position:relative;isolation:isolate;text-align:center;padding:12px 0 24px;margin:auto 0}
-  .benvenuto::before{content:"";position:absolute;inset:-60px -90px;background:radial-gradient(closest-side,var(--velo),transparent);z-index:-1}
+  .benvenuto::before{content:"";position:absolute;inset:-20px 0;background:radial-gradient(closest-side,var(--velo),transparent);z-index:-1}
   .saluto{font:600 clamp(34px,4.2vw,50px)/1.06 var(--disp);letter-spacing:-.03em;color:var(--t1);margin:0 0 14px;text-wrap:balance}
   .benvenuto p{color:var(--t2);font-size:16.5px;margin:0 auto 28px;max-width:44ch}
   .suggerimenti{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
@@ -421,17 +434,29 @@
   .barretta{height:3px;border-radius:3px;background:var(--brd-forte);overflow:hidden}
   .barretta i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--neon-1),var(--neon-2));transition:width 1s linear}
 
-  /* Il monogramma: l'iniziale della voce su due neon del tema. La coppia la
-     sceglie la categoria, quindi le voci di una stessa categoria si
-     somigliano; tre tinte e non una ruota di colori, o lo schermo diventa
-     un arlecchino che non c'entra col tema. */
+  /* Il monogramma: l'iniziale della voce su due colori del tema. La coppia la
+     sceglie la categoria, cosi' le voci di una stessa categoria si
+     somigliano: otto, perche' con tre due categorie su tre erano uguali. */
   .mono{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:0 0 auto;
     font:600 17px/1 var(--disp);color:var(--su-neon);
     background:linear-gradient(135deg,var(--da),var(--a));
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -10px 16px rgba(0,0,0,.18),0 6px 18px -6px color-mix(in srgb,var(--da) 60%,transparent)}
-  .mono,.cat-riga{--da:var(--neon-1);--a:var(--neon-2)}
-  [data-tinta="1"]{--da:var(--neon-2);--a:var(--neon-3)}
-  [data-tinta="2"]{--da:var(--neon-3);--a:var(--neon-1)}
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -8px 14px rgba(0,0,0,.08),0 6px 18px -6px color-mix(in srgb,var(--da) 60%,transparent)}
+  .mono,.cat-riga,.cat-punto{--da:var(--da0);--a:var(--a0)}
+  [data-tinta="1"]{--da:var(--da1);--a:var(--a1)}
+  [data-tinta="2"]{--da:var(--da2);--a:var(--a2)}
+  [data-tinta="3"]{--da:var(--da3);--a:var(--a3)}
+  [data-tinta="4"]{--da:var(--da4);--a:var(--a4)}
+  [data-tinta="5"]{--da:var(--da5);--a:var(--a5)}
+  [data-tinta="6"]{--da:var(--da6);--a:var(--a6)}
+  [data-tinta="7"]{--da:var(--da7);--a:var(--a7)}
+  /* La tessera di un servizio conosciuto: stesso formato del monogramma, col
+     colore del servizio. Il filo sul bordo c'e' per quelli neri sul tema notte
+     e bianchi su Ghiaccio, che senza sparirebbero nello sfondo. */
+  .mono.servizio{color:var(--segno);background:var(--fondo);
+    box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--t1) 20%,transparent),0 6px 18px -8px color-mix(in srgb,var(--fondo) 60%,transparent)}
+  .mono.servizio svg{width:56%;height:56%;fill:currentColor}
+  .mono .sigla{font-size:.92em;letter-spacing:-.02em}
+  .mono .sigla.tre{font-size:.7em}
   .mono.xl{width:76px;height:76px;border-radius:22px;font-size:32px}
 
   .tag{display:inline-block;font:500 12px/1.6 var(--body);color:var(--t2);padding:1px 9px;border-radius:999px;background:var(--vetro-chiaro);border:1px solid var(--brd)}
@@ -462,6 +487,7 @@
     transition:color var(--dur1) var(--ease),border-color var(--dur1) var(--ease),
                background var(--dur1) var(--ease)}
   .iconbtn:hover{background:color-mix(in srgb,var(--t1) 6%,transparent);color:var(--t1);border-color:color-mix(in srgb,var(--neon-2) 45%,transparent)}
+  .iconbtn:disabled,.fant-btn:disabled{opacity:.45;cursor:default}
   /* Le tre tinte che prima erano `style="border-color:...;color:..."` ripetuti
      nel markup, cioe' invisibili a chi cambia la palette. */
   .iconbtn.pericolo{border-color:var(--err);color:var(--err)}
@@ -474,7 +500,7 @@
 
   /* La colonna della conversazione: larga al massimo 720px, ma la barra di
      scorrimento resta sul bordo dell'area e non in mezzo allo schermo. */
-  #chat{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;
+  #chat{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;display:flex;flex-direction:column;
     padding:24px max(8px,calc((100% - 720px) / 2));scrollbar-width:thin;scrollbar-color:var(--brd-forte) transparent}
   .row{display:flex;margin-bottom:12px}
   .row.user{justify-content:flex-end}
@@ -564,25 +590,60 @@
   /* Il velo dei modali e' fatto del fondo del tema: nero su Ghiaccio
      sembrava un'altra app. */
   .modal{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;background:color-mix(in srgb,var(--s0) 74%,transparent);z-index:50}
-  .modalcard{width:min(92vw,420px);padding:24px}
-  .modalcard.media{width:min(94vw,560px);max-height:88vh;overflow-y:auto}
-  .modalcard.larga{width:min(94vw,620px);max-height:88vh;overflow-y:auto}
-  .modalcard.colonna{overflow-y:visible;display:flex;flex-direction:column}
-  .mhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;color:var(--t1);font-family:var(--disp);font-weight:700}
+  /* Ogni finestra e' fatta di tre pezzi: testata, corpo, piede. Scorre SOLO
+     il corpo, quindi il titolo, la X e i pulsanti ci sono sempre, anche nella
+     finestra piu' piccola. Prima scorreva tutta la scheda (il pulsante per
+     salvare stava sotto il bordo) e due finestre, che non usavano
+     .modalcard, il margine interno non l'avevano proprio. */
+  .modalcard{width:min(100%,420px);max-height:calc(100vh - 32px);display:flex;flex-direction:column;overflow:hidden}
+  .modalcard.media{width:min(100%,560px)}
+  .modalcard.larga{width:min(100%,620px)}
+  .mhead{flex:0 0 auto;display:flex;align-items:center;gap:12px;padding:16px 16px 14px 24px;color:var(--t1);font:600 17px/1.3 var(--disp)}
+  .mhead > span:first-child{flex:1;min-width:0;display:flex;align-items:center;gap:10px;overflow-wrap:anywhere}
+  .mhead .ic-20{vertical-align:0;color:var(--neon-2)}
+  .mcorpo{flex:0 1 auto;min-height:0;overflow-x:hidden;overflow-y:auto;padding:4px 24px 24px;scrollbar-width:thin;scrollbar-color:var(--brd-forte) transparent}
+  .mcorpo > :first-child{margin-top:0}
+  .mpiede{flex:0 0 auto;display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;padding:14px 24px 16px;border-top:1px solid var(--brd)}
+  .mpiede .btn{width:auto;margin:0;padding:0 20px;height:40px;font-weight:600}
+  .mpiede .btn.fantasma{padding:0 16px}
+  /* Un passo di una finestra a passi: porta con se' il suo corpo e il suo piede. */
+  .mpasso{display:flex;flex-direction:column;min-height:0;flex:0 1 auto}
+  .mtesto{font-size:14px;line-height:1.55;color:var(--t2);margin:0}
+  @media (max-height:640px){ .mhead{padding-top:12px;padding-bottom:10px} .mpiede{padding-top:10px;padding-bottom:12px} }
+
+  /* Il backup in una foto: la foto, i consigli, gli errori. */
+  .foto-vista{display:block;max-width:100%;max-height:min(300px,38vh);margin:0 auto;border-radius:14px;box-shadow:0 0 0 1px var(--brd-forte),var(--el2)}
+  .foto-errore{margin:0 0 14px;padding:11px 14px;border-radius:12px;font-size:13.5px;line-height:1.5;color:var(--err);background:var(--err-velo);border:1px solid var(--err)}
+  .consigli{margin:16px 0 0;padding-left:18px;font-size:13.5px;line-height:1.5;color:var(--t2)}
+  .consigli li{margin:0 0 7px}
+  .consigli li::marker{color:var(--neon-2)}
+  .consigli b{color:var(--t1);font-weight:600}
+
+  /* Le note di una versione nuova: scritte da noi in Markdown, lette da chi
+     non sa cosa sia (vedi `noteIn`). */
+  .note{font-size:13.5px;line-height:1.55;color:var(--t2);margin-top:14px;padding-top:14px;border-top:1px solid var(--brd);overflow-wrap:anywhere}
+  .note p{margin:0 0 10px}
+  .note h4{font:600 14px/1.3 var(--body);color:var(--t1);margin:16px 0 6px}
+  .note ul{margin:0 0 10px;padding-left:18px}
+  .note li{margin:0 0 6px}
+  .note li::marker{color:var(--neon-2)}
+  .note b{color:var(--t1);font-weight:600}
+  .note code{font:12.5px var(--mono);color:var(--t1)}
   svg{display:block}
-  .fieldrow{display:flex;gap:6px;margin-top:8px;align-items:flex-start}
-  .fieldrow .lbl-in{flex:0 0 38%}
-  .fieldrow .val-in{flex:1}
-  .fieldrow input{padding:8px 10px;font-size:13px}
-  .fieldrow .rmrow{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;
-    padding:8px;border:1px solid var(--brd);border-radius:var(--r-sm);color:var(--t3)}
-  .fieldrow .rmrow:hover{color:var(--err);border-color:var(--err)}
+  .fieldrow{display:flex;gap:6px;margin-top:8px;align-items:center}
+  .fieldrow .field{margin-top:0;height:40px;padding:0 12px;font-size:13px}
+  .fieldrow .lbl-in{flex:0 0 34%;min-width:0;font-family:var(--body)}
+  .fieldrow .val-in{flex:1;min-width:0}
+  .fieldrow .rmrow{flex:0 0 auto;display:grid;place-items:center;width:32px;height:40px;border-radius:var(--r-sm);color:var(--t3)}
+  .fieldrow .rmrow:hover{color:var(--err);background:var(--err-velo)}
   /* frecce per decidere l'ordine dei campi: colonnina stretta, non rubano
      spazio ai due campi di testo */
-  .fieldrow .movecol{flex:0 0 auto;display:flex;flex-direction:column;gap:2px}
-  .fieldrow .movecol button{display:flex;align-items:center;justify-content:center;
-    padding:1px 5px;border:1px solid var(--brd);border-radius:6px;color:var(--t3)}
-  .fieldrow .movecol button:hover{color:var(--acc);border-color:var(--acc)}
+  .fieldrow .movecol{flex:0 0 auto;display:flex;flex-direction:column}
+  .fieldrow .movecol button{display:grid;place-items:center;width:24px;height:20px;border-radius:6px;color:var(--t3)}
+  .fieldrow .movecol button:hover{color:var(--acc);background:var(--vetro-chiaro)}
+  /* Sotto i campi: quattro aggiunte, tutte sullo stesso piano. */
+  .aggiunte{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .aggiunte .fant-btn{flex:1 0 auto;justify-content:center;height:36px;padding:0 12px;font-size:13px;gap:6px}
 
   /* voce critica: account da cui si rimette mano a tutto il resto */
   .crit-row{display:flex;align-items:center;gap:10px;margin-top:14px;padding:11px 12px;
@@ -594,7 +655,7 @@
     background:var(--warn-velo);border:1px solid var(--warn);color:var(--t2)}
   .crit-warn b{color:var(--warn)}
   .badge-crit{font-family:var(--mono);font-size:10px;padding:2px 7px;border-radius:999px;
-    background:var(--warn-velo);border:1px solid var(--warn);color:var(--warn);white-space:nowrap}
+    background:var(--warn-velo);border:1px solid var(--warn);color:var(--warn);white-space:nowrap;flex:0 0 auto}
 
   /* TOTP / 2FA: il codice e un anello che si consuma. Arancione negli
      ultimi 5 secondi: copiarlo adesso vuol dire incollarlo scaduto. */
@@ -613,21 +674,37 @@
   .onb-sec{border:1px solid var(--brd);border-radius:12px;padding:12px;margin-top:12px;background:var(--s1)}
   .onb-head{display:flex;align-items:center;gap:8px;color:var(--t1);font-weight:600}
 
-  /* categorie: una riga per categoria, che si apre sulle sue voci */
-  .catrow{border:1px solid var(--brd);border-radius:12px;background:var(--s2);margin:10px 14px}
-  .cathead{display:flex;align-items:center;gap:10px;padding:12px 14px;cursor:pointer}
-  .cathead .nm{font-weight:600;color:var(--t1);font-size:14px}
-  .cathead .cnt{font-size:11px;color:var(--t3);font-family:var(--mono)}
-  .cathead .sp{flex:1}
-  .catrow.orfane{border-style:dashed}
-  .catbody{padding:0 14px 12px;border-top:1px solid var(--brd)}
+  /* categorie: un pannello solo, una riga per categoria. Chiusa, una riga dice
+     nome e quante voci; le azioni (rinomina, elimina) compaiono aprendola:
+     un cestino rosso su ogni riga era la prima cosa che si vedeva. */
+  .cat-testa{display:flex;align-items:flex-end;gap:16px;margin-bottom:16px}
+  .cat-testa h2{margin:0 0 4px;font:600 28px/1.1 var(--disp);letter-spacing:-.02em;color:var(--t1)}
+  .cat-testa p{margin:0;font-size:13.5px;color:var(--t3)}
+  .cat-testa > div{flex:1;min-width:0}
+  #catList{border-radius:22px;padding:6px;background:var(--gl-bg);border:1px solid var(--brd);box-shadow:inset 0 1px 0 var(--gl-luce)}
+  .catrow + .catrow{border-top:1px solid var(--brd)}
+  .cathead{width:100%;display:flex;align-items:center;gap:12px;padding:14px 12px;border-radius:14px;text-align:left;transition:background var(--dur1) var(--ease)}
+  .cathead:hover{background:var(--vetro-chiaro)}
+  .cathead .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:var(--t1);font-size:14.5px}
+  .cathead .cnt{flex:0 0 auto;font-size:13px;color:var(--t3)}
+  .cathead .ic{color:var(--t3);transition:transform var(--dur2) var(--ease)}
+  .cathead[aria-expanded="true"] .ic{transform:rotate(90deg)}
+  .cat-punto{width:14px;height:14px;border-radius:5px;flex:0 0 auto;background:linear-gradient(135deg,var(--da),var(--a))}
+  .orfane .cat-punto{background:none;border:1.5px dashed var(--t3)}
+  .orfane .nm{color:var(--t2);font-weight:500}
+  .catbody{padding:0 12px 12px 38px}
+  .cat-azioni{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 8px}
+  .cat-azioni .fant-btn{height:34px;padding:0 12px;font-size:13px}
+  .cat-azioni .rosso{margin-left:auto;border-color:transparent}
   .catvoce{display:flex;align-items:center;gap:8px;padding:7px 0;font-size:13px;color:var(--t2);
     border-bottom:1px solid var(--brd)}
   .catvoce:last-child{border-bottom:none}
   .catvoce .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .catvuota{font-size:12px;color:var(--t3);padding:10px 0}
+  .catvoce .azione{width:28px;height:28px}
+  .catvuota{font-size:13px;color:var(--t3);padding:14px 12px}
   /* scelta multipla delle voci da mettere in una categoria */
-  .pickrow{display:flex;align-items:center;gap:10px;padding:8px 4px;border-bottom:1px solid var(--brd);font-size:13px}
+  .pickrow{display:flex;align-items:center;gap:10px;height:36px;padding:0 4px;border-bottom:1px solid var(--brd);font-size:13px;
+    content-visibility:auto;contain-intrinsic-size:auto 36px}
   .pickrow:last-child{border-bottom:none}
   .pickrow .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--t2)}
   .pickrow .w{font-size:11px;color:var(--t3);white-space:nowrap}
@@ -646,27 +723,53 @@
   .cerca input{flex:1;min-width:0;margin-left:4px;background:none;border:0;outline:0;color:var(--t1);font-size:14.5px}
   .cerca input:focus-visible{box-shadow:none}
   .cerca input::placeholder{color:var(--t3)}
-  .cerca .azione.pericolo:hover{color:var(--err);background:var(--err-velo)}
   .filtri{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 10px;flex:0 0 auto}
   .filtri button{height:28px;padding:0 11px;border-radius:999px;font:500 12.5px var(--body);color:var(--t2);border:1px solid var(--brd);
     transition:background var(--dur1) var(--ease),color var(--dur1) var(--ease)}
   .filtri button:hover{color:var(--t1);background:var(--vetro-chiaro)}
   .filtri button[aria-pressed="true"]{color:var(--su-neon);background:var(--neon-2);border-color:transparent;box-shadow:0 0 16px -4px var(--neon-2)}
-  .righe{overflow:auto;flex:1;min-height:0;margin:0 -6px;padding:0 6px;scrollbar-width:thin;scrollbar-color:var(--brd-forte) transparent}
-  .riga{width:100%;display:flex;align-items:center;gap:12px;padding:9px 10px;border-radius:14px;text-align:left;transition:background var(--dur1) var(--ease)}
+  .lista{display:flex;flex:1;min-height:0;margin:0 -8px 0 -6px}
+  .righe{overflow-x:hidden;overflow-y:auto;flex:1;min-width:0;padding:4px 6px;order:1;scrollbar-width:thin;scrollbar-color:var(--brd-forte) transparent}
+  /* Tutte le righe esistono (Tab, lettori di schermo e «trova» le vedono), ma
+     il browser impagina e disegna solo quelle in vista. Vuole un'altezza
+     sicura, o la barra di scorrimento mentirebbe: 58 px esatti, sempre. */
+  .riga{width:100%;height:58px;display:flex;align-items:center;gap:12px;padding:0 10px;border-radius:14px;text-align:left;transition:background var(--dur1) var(--ease);
+    content-visibility:auto;contain-intrinsic-size:auto 58px}
   .riga:hover{background:var(--vetro-chiaro)}
+  .riga[data-id]{scroll-margin:5px}   /* il posto per l'anello del fuoco: senza, il bordo dell'elenco lo taglia */
   .riga[aria-selected="true"]{background:linear-gradient(90deg,color-mix(in srgb,var(--neon-1) 22%,transparent),transparent 90%);box-shadow:inset 2px 0 0 var(--neon-2)}
-  .riga > span{min-width:0}
+  .riga[data-id]:focus-visible{box-shadow:var(--anello)}   /* dopo quella scelta: aperta e col fuoco, vince l'anello */
+  .riga > span:not([class]){min-width:0}
   .riga b{display:block;color:var(--t1);font:600 14.5px/1.3 var(--body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .riga small{display:block;color:var(--t3);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .segno-2fa{margin-left:auto;flex:0 0 auto;font:600 11px var(--body);color:var(--neon-2);padding:2px 7px;border-radius:999px;border:1px solid color-mix(in srgb,var(--neon-2) 40%,transparent)}
   .riga .badge-crit{margin-left:auto}
   .riga .badge-crit + .segno-2fa{margin-left:0}
+  /* Le lettere accanto all'elenco. Stanno nel margine del pannello, quindi
+     alle righe non tolgono niente; si stringono con la finestra, e quando non
+     ci starebbero piu' leggibili se ne vanno. */
+  .lettere{order:2;flex:0 0 18px;display:flex;flex-direction:column;justify-content:center;container-type:size}
+  .lettere button{flex:0 1 19px;min-height:0;width:18px;padding:0;display:grid;place-items:center;border-radius:6px;font:600 10.5px/1 var(--body);color:var(--t2)}
+  .lettere button:hover{background:var(--vetro-chiaro);color:var(--neon-2)}
+  .lettere button[aria-current="true"]{color:var(--su-neon);background:var(--neon-2)}
+  .lettere button[aria-disabled="true"]{color:var(--t3);opacity:.45;cursor:default;background:none}
+  @container (max-height:290px){ .lettere button{display:none} }
   .vuoto-lista{color:var(--t3);text-align:center;padding:24px 12px;margin:0}
   .dettaglio{border-radius:24px;padding:32px 36px;overflow:auto;min-height:0;scrollbar-width:thin;scrollbar-color:var(--brd-forte) transparent}
-  .det-testa{display:flex;align-items:center;gap:20px;margin-bottom:26px}
+  /* In alto e non al centro: con un titolo su piu' righe l'icona resta dove
+     comincia il nome. */
+  .det-testa{display:flex;align-items:flex-start;gap:20px;margin-bottom:26px}
   .det-testa > div:not(.det-azioni){min-width:0}
-  .det-testa h2{font:600 34px/1.1 var(--disp);letter-spacing:-.025em;color:var(--t1);margin:0 0 8px;overflow-wrap:anywhere}
+  .det-testa h2{font:600 34px/1.1 var(--disp);letter-spacing:-.025em;color:var(--t1);margin:0 0 8px;overflow-wrap:break-word;hyphens:auto}
+  /* I titoli lunghi si rimpiccioliscono (vedi renderDettaglio) invece di
+     riempire mezza finestra: nessuno viene tagliato. */
+  .det-testa h2.lungo{font-size:25px;line-height:1.2}
+  .det-testa h2.lunghissimo{font:600 19px/1.35 var(--body);letter-spacing:-.01em}
+  /* Le azioni su una riga loro quando accanto al titolo gli lascerebbero
+     dieci caratteri per riga. */
+  .det-testa.lunga{flex-wrap:wrap;gap:16px 20px}
+  .det-testa.lunga > div:not(.det-azioni){flex:1}
+  .det-testa.lunga .det-azioni{order:-1;flex:0 0 100%;justify-content:flex-end}
   .det-meta{display:flex;gap:12px;align-items:center;flex-wrap:wrap;color:var(--t3);font-size:13px}
   .det-azioni{margin-left:auto;display:flex;gap:8px;align-self:flex-start}
   .det-tag{display:flex;flex-wrap:wrap;gap:6px}
@@ -684,25 +787,14 @@
   .vicina .mono{width:32px;height:32px;font-size:14px;border-radius:10px}
   .vicina span{min-width:0}
   .vicina b{display:block;color:var(--t1);font:600 13.5px var(--body);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .vicina small{display:block;color:var(--neon-2);font:500 12px var(--mono)}
+  .vicina small{display:block;color:var(--neon-2);font:500 12px var(--body);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .det-piede{display:flex;justify-content:flex-end;margin-top:28px}
   .det-piede .del-confirm{flex:1;margin-top:0}
   .det-indietro{display:none}
   .det-vuoto{height:100%;display:grid;place-items:center;text-align:center;color:var(--t3);font-size:14.5px}
   .dettaglio.nuova{animation:rise var(--dur3) var(--ease) both}
 
-  #catPanel{flex:1;overflow-y:auto;padding:20px;max-width:980px;width:100%;margin:0 auto}
-  /* La testata (ricerca + svuota) resta in vista durante lo scorrimento:
-     con 800 voci risalire in cima per filtrare era una punizione.
-     Sfondo da --s0 e non fisso: nel tema chiaro un colore scuro fisso
-     farebbe la solita fascia grigia. */
-  /* Vetro e non --s0: un colore pieno sopra la costellazione sarebbe una
-     fascia piatta che taglia lo sfondo. Galleggia staccata dal bordo. */
-  .db-head{display:flex;align-items:center;justify-content:space-between;gap:12px;
-    position:sticky;top:0;z-index:5;padding:10px 12px;margin-bottom:14px;
-    border-radius:var(--r-lg);border:1px solid var(--gl-brd);background:var(--gl-bg);
-    backdrop-filter:blur(var(--gl-blur)) saturate(160%);-webkit-backdrop-filter:blur(var(--gl-blur)) saturate(160%);
-    box-shadow:var(--el2)}
+  #catPanel{flex:1;overflow-y:auto;padding:28px max(20px,calc((100% - 780px) / 2)) 20px}
   .del-confirm{margin-top:8px;padding:10px 12px;border-radius:10px;background:var(--err-velo);
     border:1px solid var(--err);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
   .del-confirm .msg{font-family:var(--mono);font-size:12px;color:var(--err)}
@@ -718,7 +810,10 @@
     --t1:#0B0F2E; --t2:#343B67; --t3:#515985;
     --neon-1:#5440E6; --neon-2:#006489; --neon-3:#CF37AE; --su-neon:#FFFFFF;
     --acc-velo:rgba(0,100,137,.09);
-    --vio-pieno:#4A36E0;
+    --da0:#5440E6; --a0:#0B66C3; --da1:#006489; --a1:#0A7560;
+    --da2:#A3247F; --a2:#6C3BD1; --da3:#16704A; --a3:#4F6B12;
+    --da4:#8A5300; --a4:#A8430A; --da5:#B3322C; --a5:#A82468;
+    --da6:#2B57C9; --a6:#00708F; --da7:#6A6200; --a7:#2A7040;
     --ok:#03684E; --ok-velo:rgba(3,104,78,.09);
     --err:#B01F41; --err-velo:rgba(176,31,65,.08);
     --warn:#8A4C00; --warn-velo:rgba(138,76,0,.09);
@@ -738,15 +833,17 @@
   }
 
   /* NOTTE E ORO — blu notte profondo, oro come luce, un blu freddo come
-     terzo neon. Il --vio-pieno resta blu: e' il pulsante «Analizza», e
-     d'oro su oro non si distinguerebbe dal pulsante principale. */
+     terzo neon. */
   body[data-theme="oro"]{
     --s0:#03050C; --s1:#080B1A; --s2:#0C1024; --s3:#141A36;
     --brd:rgba(255,215,140,.12); --brd-forte:rgba(255,215,140,.22);
     --t1:#FFF8EA; --t2:#D6CCB8; --t3:#ABA08B;
     --neon-1:#E9A93A; --neon-2:#FFD978; --neon-3:#6F8CFF; --su-neon:#1B1306;
     --acc-velo:rgba(255,217,120,.12);
-    --vio-pieno:#2A3F9E;
+    --da0:#FFD978; --a0:#E9A93A; --da1:#8FD3E8; --a1:#A8C4F0;
+    --da2:#F2A58E; --a2:#E9A93A; --da3:#9FD8A8; --a3:#D6DB7C;
+    --da4:#C7B4F2; --a4:#9DB8F0; --da5:#F0A3BE; --a5:#F2BE8C;
+    --da6:#7FD6C6; --a6:#8FBFE8; --da7:#E8D9B0; --a7:#C9B98A;
     --ok:#5BE39A; --ok-velo:rgba(91,227,154,.10);
     --err:#FF8A8A; --err-velo:rgba(255,138,138,.09);
     --gl-bg:rgba(5,8,20,.72); --gl-bg-2:rgba(5,8,20,.56);
@@ -782,22 +879,20 @@
   .gen-tg{display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer}
   .gen-tg input{accent-color:var(--acc)}
 
-  /* filtro database */
-  .db-filter{flex:1;max-width:280px;display:flex;align-items:center;gap:6px;border-radius:10px;
-    padding:7px 12px;background:var(--s2);border:1px solid var(--brd)}
-  .db-filter input{flex:1;background:none;border:none;outline:none;color:var(--t1);font-size:13px;font-family:var(--mono)}
+  /* il filtro dentro «aggiungi voci» */
+  .db-filter{display:flex;align-items:center;gap:8px;border-radius:12px;padding:0 12px;height:40px;color:var(--t3);background:var(--vetro-chiaro);border:1px solid var(--brd)}
+  .db-filter:focus-within{border-color:var(--neon-2)}
+  .db-filter input{flex:1;min-width:0;background:none;border:none;outline:none;color:var(--t1);font-size:14px}
+  .db-filter input:focus-visible{box-shadow:none}
 
-  /* pannello impostazioni.
-     Il modale usa .card (non .modalcard): il padding sta tutto lì, quindi senza
-     questa riga il contenuto tocca i bordi e sembra tagliato ai lati. */
-  #setModal .card{max-width:600px !important;width:100% !important;padding:24px 26px}
+  /* pannello impostazioni */
   .set-section{margin-top:18px}
   .set-section h4{font:600 15px var(--disp);color:var(--t1);margin:0 0 10px}
   .set-row{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:12px 0;border-top:1px solid var(--brd)}
   .set-row:first-of-type{border-top:none}
   .set-row > div:first-child{flex:1;min-width:0}
-  .set-row .lab{font-size:13px;color:var(--t2);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-  .set-row .desc{font-size:11px;color:var(--t3);margin-top:3px;line-height:1.4}
+  .set-row .lab{font-size:13.5px;color:var(--t1);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .set-row .desc{font-size:12px;color:var(--t3);margin-top:3px;line-height:1.45}
   .set-row .ctl{flex:0 0 auto;white-space:nowrap}
   /* Poche opzioni, tutte in vista: il tema e gli sfondi. Una tendina
      nasconderebbe proprio le cose da confrontare. */
@@ -845,7 +940,12 @@
   .set-status{font-size:11px;font-family:var(--mono);padding:2px 8px;border-radius:999px}
   .set-status.ok{color:var(--ok);border:1px solid color-mix(in srgb,var(--ok) 35%,transparent)}
   .set-status.off{color:var(--t3);border:1px solid var(--brd)}
-  .set-msg{font-size:12px;font-family:var(--mono);margin-top:8px;min-height:16px}
+  .set-msg{font-size:12.5px;line-height:1.4;margin-top:8px;min-height:16px}
+  /* «Salvato.» sta nella testata, che non scorre: in fondo al pannello, dove
+     stava, non lo vedeva nessuno. */
+  .mhead .set-msg{margin:0;min-height:0;flex:0 1 auto;max-width:60%;text-align:right;font-family:var(--body);font-weight:500}
+  .set-pericolo{margin-top:28px;padding-top:4px;border-top:1px solid color-mix(in srgb,var(--err) 40%,transparent)}
+  .set-pericolo .set-row{border-top:none}
   .set-msg.ok{color:var(--ok)} .set-msg.err{color:var(--err)}
   /* Percorso di un file salvato: da leggere E da copiare. `user-select:text`
      esplicito e `word-break` perché i percorsi Windows sono lunghi e non
@@ -876,7 +976,11 @@
     .vista-db.aperta .elenco{display:none}
     .vista-db.aperta .dettaglio{display:block}
     .det-indietro{display:inline-flex}
-    .dettaglio{padding:24px 22px}
+    .dettaglio{padding:22px}
+    .det-testa,.det-testa.lunga{flex-wrap:wrap;gap:16px}
+    .det-testa > div:not(.det-azioni){flex:1}
+    .det-azioni,.det-testa.lunga .det-azioni{order:-1;flex:0 0 100%;justify-content:space-between}
+    .mono.xl{width:60px;height:60px;border-radius:18px;font-size:26px}
     .campi.det .campo{grid-template-columns:120px minmax(0,1fr) auto}
   }
 </style>
@@ -982,7 +1086,10 @@
       <input id="master2" type="password" autocomplete="new-password" placeholder="Ripeti la master password" aria-label="Ripeti la master password" />
     </div>
     <button id="unlockBtn" class="btn" disabled>Sblocca</button>
-    <button id="restoreBtn" class="link-btn">Ripristina da backup…</button>
+    <div class="altre-vie">
+      <button id="restoreBtn" class="link-btn">Ripristina da backup…</button>
+      <button id="fotoApriBtn" class="link-btn">Riapri da una foto…</button>
+    </div>
     <input id="restoreFile" type="file" accept="application/json,.json" class="hidden" />
     <button id="copieBtn" class="link-btn hidden" style="margin-top:8px">Copie automatiche…</button>
     <div id="copieBox" class="hidden" style="margin-top:10px;max-height:190px;overflow:auto"></div>
@@ -1060,10 +1167,12 @@
           <svg class="ic" aria-hidden="true"><use href="#i-cerca"/></svg>
           <input id="dbFilter" placeholder="Filtra per nome, utente o tag" aria-label="Filtra le voci" />
           <button id="dbRefreshBtn" class="azione" title="Aggiorna l'elenco" aria-label="Aggiorna l'elenco"><svg class="ic" aria-hidden="true"><use href="#i-aggiorna"/></svg></button>
-          <button id="dbClearBtn" class="azione pericolo" title="Svuota tutto il database" aria-label="Svuota tutto il database"><svg class="ic" aria-hidden="true"><use href="#i-cestino"/></svg></button>
         </div>
         <div id="dbFiltri" class="filtri" role="group" aria-label="Categorie"></div>
-        <div id="dbGrid" class="righe" role="listbox" aria-label="Voci"></div>
+        <div class="lista" id="dbLista">
+          <div id="dbLettere" class="lettere hidden" role="toolbar" aria-orientation="vertical" aria-label="Vai alla lettera"></div>
+          <div id="dbGrid" class="righe" role="listbox" aria-label="Voci"></div>
+        </div>
         <p id="dbEmpty" class="vuoto-lista hidden">Nessuna voce nel vault.</p>
       </section>
       <article class="dettaglio" id="dettaglio" aria-live="polite"></article>
@@ -1073,12 +1182,9 @@
          automatico: i tag di un import sono spesso parole ricavate dal titolo, e
          raggrupparci sopra darebbe centinaia di sezioni da una voce sola. -->
     <div id="catPanel" class="hidden">
-      <div class="db-head">
-        <div style="flex:1"></div>
-        <div style="display:flex;gap:8px">
-          <button id="catNewBtn" class="iconbtn" title="Crea una categoria"><svg class="ic ic-16" aria-hidden="true"><use href="#i-cartella-piu"/></svg>Nuova categoria</button>
-          <button id="catRefreshBtn" class="iconbtn" title="Aggiorna" aria-label="Aggiorna"><svg class="ic" aria-hidden="true"><use href="#i-aggiorna"/></svg></button>
-        </div>
+      <div class="cat-testa">
+        <div><h2>Categorie</h2><p id="catConto"></p></div>
+        <button id="catNewBtn" class="fant-btn"><svg class="ic ic-16" aria-hidden="true"><use href="#i-cartella-piu"/></svg>Nuova categoria</button>
       </div>
       <div id="catList"></div>
     </div>
@@ -1086,8 +1192,9 @@
 
   <!-- MODALE IMPOSTAZIONI -->
   <div id="setModal" class="modal hidden">
-    <div class="card" style="max-height:88vh;overflow:auto">
-      <div class="mhead"><span><svg class="ic ic-20" aria-hidden="true"><use href="#i-impostazioni"/></svg>Impostazioni</span><button class="iconbtn" id="setClose" aria-label="Chiudi"><svg class="ic" aria-hidden="true"><use href="#i-chiudi"/></svg></button></div>
+    <div class="card modalcard larga" role="dialog" aria-modal="true" aria-label="Impostazioni">
+      <div class="mhead"><span><svg class="ic ic-20" aria-hidden="true"><use href="#i-impostazioni"/></svg>Impostazioni</span><div id="setMsg" class="set-msg" role="status"></div><button class="iconbtn" id="setClose" aria-label="Chiudi"><svg class="ic" aria-hidden="true"><use href="#i-chiudi"/></svg></button></div>
+      <div class="mcorpo">
 
       <!-- Il tema vale per tutta l'app; lo sfondo si sceglie per sezione,
            perché ognuna ha il suo carattere: lo sblocco è una porta, la
@@ -1200,27 +1307,18 @@
             <li>Clicca <b>Carica estensione non pacchettizzata</b></li>
             <li>Incolla questo percorso:</li>
           </ol>
-          <div class="pathbox"><span class="pathval" id="extFolder"></span><button class="iconbtn" id="extFolderCopy" title="Copia il percorso">⧉</button></div>
+          <div class="pathbox"><span class="pathval" id="extFolder"></span><button class="iconbtn" id="extFolderCopy" title="Copia il percorso" aria-label="Copia il percorso"><svg class="ic" aria-hidden="true"><use href="#i-copia"/></svg></button></div>
         </div>
         <div id="pairBox" class="hidden" style="padding:10px 0">
           <div class="desc" style="text-align:center">Scrivi questo codice nell'estensione:</div>
           <div style="display:flex;align-items:center;justify-content:center;gap:10px">
             <!-- selezionabile col mouse: chi non usa il pulsante lo evidenzia a mano -->
             <div id="pairCode" style="font-family:var(--mono);font-size:30px;letter-spacing:10px;padding:8px 0;color:var(--acc);user-select:text;-webkit-user-select:text;cursor:text"></div>
-            <button class="iconbtn" id="pairCopy" title="Copia il codice">⧉</button>
+            <button class="iconbtn" id="pairCopy" title="Copia il codice" aria-label="Copia il codice"><svg class="ic" aria-hidden="true"><use href="#i-copia"/></svg></button>
           </div>
           <div id="pairCountdown" class="desc" style="text-align:center"></div>
         </div>
         <div id="extList"></div>
-      </div>
-
-      <div class="set-section">
-        <h4>Dati</h4>
-        <div class="set-row">
-          <div><div class="lab">Importa da CSV o altre piattaforme</div>
-            <div class="desc">Bitwarden, 1Password, KeePass o testo libero.</div></div>
-          <button class="iconbtn ctl" id="setOpenImport">Importa…</button>
-        </div>
       </div>
 
       <!-- L'unica connessione in uscita dell'app: va detto qui, in chiaro, e
@@ -1239,7 +1337,37 @@
         </div>
       </div>
 
-      <div id="setMsg" class="set-msg"></div>
+      <div class="set-section">
+        <h4>Dati</h4>
+        <div class="set-row">
+          <div><div class="lab">Importa da CSV o altre piattaforme</div>
+            <div class="desc">Bitwarden, 1Password, KeePass o testo libero.</div></div>
+          <button class="iconbtn ctl" id="setOpenImport">Importa…</button>
+        </div>
+        <div class="set-row">
+          <div><div class="lab">Backup in un file</div>
+            <div class="desc">Una copia cifrata del vault, in Download. Si riapre dalla schermata di blocco, con questa master password.</div></div>
+          <button class="iconbtn ctl" id="setBackup">Salva…</button>
+        </div>
+        <div id="setBackupEsito" class="hidden"></div>
+        <div class="set-row">
+          <div><div class="lab">Backup in una foto</div>
+            <div class="desc">Lo stesso backup, nascosto nei colori di una foto. Chi la guarda vede una foto qualunque.</div></div>
+          <button class="iconbtn ctl" id="setFoto">Crea…</button>
+        </div>
+      </div>
+
+      <!-- In fondo e da solo: prima stava accanto ad «Aggiorna l'elenco», e
+           un clic sbagliato di un centimetro proponeva di cancellare tutto. -->
+      <div class="set-section set-pericolo">
+        <div class="set-row">
+          <div><div class="lab">Svuota il vault</div>
+            <div class="desc">Elimina tutte le voci. Prima mette da parte una copia automatica, che si riapre dalla schermata di blocco.</div></div>
+          <button class="iconbtn ctl pericolo" id="setSvuota">Svuota…</button>
+        </div>
+        <div id="setSvuotaBox"></div>
+      </div>
+      </div>
     </div>
   </div>
 
@@ -1249,21 +1377,22 @@
        master password sarebbe la cosa più sospetta che un gestore di password
        può fare. "Più tardi" lo rimanda di 20 ore. -->
   <div id="aggModal" class="modal hidden">
-    <div class="card" style="max-width:520px;width:100%">
-      <div class="mhead"><span><svg class="ic ic-20" aria-hidden="true"><use href="#i-aggiorna"/></svg> <span id="aggTitolo">Aggiornamento</span></span>
+    <div class="card modalcard media" role="dialog" aria-modal="true" aria-labelledby="aggTitolo">
+      <div class="mhead"><span><svg class="ic ic-20" aria-hidden="true"><use href="#i-aggiorna"/></svg><span id="aggTitolo">Aggiornamento</span></span>
         <button class="iconbtn" id="aggChiudi" aria-label="Chiudi"><svg class="ic" aria-hidden="true"><use href="#i-chiudi"/></svg></button></div>
-      <div class="desc" id="aggTesto"></div>
-      <div id="aggNote" class="hidden" style="margin-top:12px;max-height:200px;overflow:auto;white-space:pre-wrap;
-           font-size:12.5px;line-height:1.5;color:var(--t2);border-top:1px solid var(--brd);padding-top:10px"></div>
-      <div id="aggBarra" class="hidden" style="margin-top:14px">
-        <div style="height:6px;border-radius:999px;background:var(--brd);overflow:hidden">
-          <div id="aggBarraPieno" style="height:100%;width:0%;background:var(--acc);transition:width .3s"></div>
-        </div>
-        <div id="aggBarraTesto" class="desc" style="margin-top:8px"></div>
+      <div class="mcorpo">
+        <p class="mtesto" id="aggTesto" role="status"></p>
+        <div id="aggNote" class="note hidden"></div>
       </div>
-      <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px">
-        <button class="iconbtn" id="aggDopo">Più tardi</button>
-        <button class="iconbtn" id="aggOra" style="background:var(--acc);color:var(--acc-su);border-color:transparent">Aggiorna</button>
+      <!-- La barra sta nel piede e non sotto le note: durante lo scarico e'
+           l'unica cosa che conta, e dentro il corpo scorrerebbe via. -->
+      <div class="mpiede">
+        <div id="aggBarra" class="hidden" style="flex:1 1 220px;min-width:0">
+          <div class="prg"><i id="aggBarraPieno"></i></div>
+          <div id="aggBarraTesto" class="mtesto" style="margin-top:7px;font-size:13px"></div>
+        </div>
+        <button class="btn fantasma" id="aggDopo">Più tardi</button>
+        <button class="btn" id="aggOra">Aggiorna</button>
       </div>
     </div>
   </div>
@@ -1277,9 +1406,9 @@
      messaggio è cifrato con quella, e chi non l'ha inquadrato non legge
      niente. Vedi sync_app.py. -->
 <div id="syncModal" class="modal hidden">
-  <div class="card modalcard larga rise">
+  <div class="card modalcard larga rise" role="dialog" aria-modal="true" aria-label="Sincronizza">
     <div class="mhead"><span><svg class="ic ic-20" aria-hidden="true"><use href="#i-sync"/></svg>Sincronizza</span><button id="closeSync" class="iconbtn" aria-label="Chiudi"><svg class="ic" aria-hidden="true"><use href="#i-chiudi"/></svg></button></div>
-
+    <div class="mcorpo">
     <div class="crit-row" style="margin-top:0">
       <div class="txt">
         <div class="t1">Sincronizzazione col telefono</div>
@@ -1320,64 +1449,68 @@
       Se una voce cambia su tutti e due, vince l'ultima modifica.
       I dati viaggiano cifrati con una chiave che hanno soltanto i dispositivi collegati.
     </p>
+    </div>
   </div>
 </div>
 
 <!-- SCELTA DELLE VOCI da mettere in una categoria: si parte dalla categoria e
      si spuntano le voci, non il contrario. Su 800 voci è l'unico modo umano. -->
 <div id="pickModal" class="modal hidden">
-  <div class="card modalcard media colonna rise">
-    <div class="mhead"><span id="pickTitle">Aggiungi voci</span><button id="closePick" class="iconbtn" aria-label="Chiudi"><svg class="ic" aria-hidden="true"><use href="#i-chiudi"/></svg></button></div>
-    <div class="db-filter" style="margin-bottom:10px">
+  <div class="card modalcard media rise" role="dialog" aria-modal="true" aria-labelledby="pickTitle">
+    <div class="mhead"><span id="pickTitle">Aggiungi voci</span><button class="iconbtn" id="closePick" aria-label="Chiudi"><svg class="ic" aria-hidden="true"><use href="#i-chiudi"/></svg></button></div>
+    <div class="db-filter" style="margin:0 24px 10px;flex:0 0 auto">
       <span class="lente"><svg class="ic ic-16" aria-hidden="true"><use href="#i-cerca"/></svg></span>
-      <input id="pickFilter" placeholder="Filtra fra le voci…" />
+      <input id="pickFilter" placeholder="Filtra fra le voci…" aria-label="Filtra fra le voci" />
     </div>
-    <div id="pickList" style="flex:1;overflow-y:auto;min-height:120px"></div>
-    <div style="display:flex;gap:8px;align-items:center;margin-top:12px">
-      <div id="pickCount" style="flex:1;font-size:12px;color:var(--t3)"></div>
-      <button id="pickConfirm" class="btn" style="margin:0;width:auto;padding:9px 18px" disabled>Aggiungi</button>
+    <div id="pickList" class="mcorpo" style="flex:1 1 auto;padding-bottom:8px"></div>
+    <div class="mpiede">
+      <div id="pickCount" class="mtesto" style="flex:1;font-size:13px"></div>
+      <button id="pickConfirm" class="btn" disabled>Aggiungi</button>
     </div>
   </div>
 </div>
 
 <div id="importModal" class="modal hidden">
-  <div class="card modalcard media rise">
+  <div class="card modalcard media rise" role="dialog" aria-modal="true" aria-label="Import intelligente">
     <div class="mhead"><span>Import intelligente</span><button id="closeImport" class="iconbtn" aria-label="Chiudi"><svg class="ic" aria-hidden="true"><use href="#i-chiudi"/></svg></button></div>
-    <div id="impProgress" class="hidden" style="margin-bottom:14px">
+    <div id="impProgress" class="hidden">
       <div class="prg"><i></i></div>
       <div class="prg-txt"></div>
     </div>
-    <div id="importStep1">
+    <div id="importStep1" class="mpasso"><div class="mcorpo">
       <label class="lbl">Incolla qui le credenziali, anche disordinate</label>
       <textarea id="importText" class="field" style="font-family:var(--mono);min-height:160px;resize:vertical" placeholder="Es.&#10;Google-- mario@gmail.com pass: Abc123!&#10;Steam&#10;mario99  Pwd!2024  -> recupero@gmail.com&#10;PIN sblocco: 1234"></textarea>
       <label id="importMindRiga" class="hint hidden" style="display:flex;gap:8px;align-items:flex-start;cursor:pointer;margin:10px 0"><input id="importMind" type="checkbox" style="margin-top:3px" /><span>Fatti aiutare dall'assistente (Ollama). È più preciso sui testi disordinati, ma riceve <b>tutto il testo, password comprese</b>. Resta su questo computer.</span></label>
-      <button id="parseBtn" class="btn pieno-vio" disabled>Analizza</button>
       <div style="display:flex;align-items:center;gap:8px;margin:14px 0 4px"><div style="flex:1;height:1px;background:var(--brd)"></div><span style="font-size:11px;color:var(--t3)">oppure</span><div style="flex:1;height:1px;background:var(--brd)"></div></div>
       <button id="csvBtn" class="btn tratteggiato"><svg class="ic ic-16" aria-hidden="true"><use href="#i-documento"/></svg>Importa da CSV (Bitwarden / 1Password / KeePass)</button>
       <input id="csvFile" type="file" accept=".csv,text/csv" class="hidden" />
       <p class="hint">Il testo viene analizzato dentro VaultMind. Il <b>CSV</b> esportato da un altro password manager viene letto direttamente, senza LLM. <b>Niente viene salvato finché non confermi.</b></p>
     </div>
-    <div id="importStep2" class="hidden">
+    <div class="mpiede"><button id="parseBtn" class="btn" disabled>Analizza</button></div></div>
+    <div id="importStep2" class="mpasso hidden"><div class="mcorpo">
       <p class="hint" id="importSourceNote" style="margin-top:0"></p>
       <div id="importList"></div>
-      <button id="commitBtn" class="btn">Salva le voci selezionate</button>
-      <button id="backToText" class="btn fantasma"><svg class="ic ic-16" aria-hidden="true"><use href="#i-indietro"/></svg>Torna al testo</button>
     </div>
+    <div class="mpiede">
+      <button id="backToText" class="btn fantasma"><svg class="ic ic-16" aria-hidden="true"><use href="#i-indietro"/></svg>Torna al testo</button>
+      <button id="commitBtn" class="btn">Salva le voci selezionate</button>
+    </div></div>
   </div>
 </div>
 
 <!-- ADD MODAL -->
 <div id="modal" class="modal hidden">
-  <div class="card modalcard rise" style="max-height:88vh;overflow-y:auto">
-    <div class="mhead"><span id="addModalTitle">Nuova credenziale</span><button id="closeModal" class="iconbtn" aria-label="Chiudi"><svg class="ic" aria-hidden="true"><use href="#i-chiudi"/></svg></button></div>
+  <div class="card modalcard media rise" role="dialog" aria-modal="true" aria-labelledby="addModalTitle">
+    <div class="mhead"><span id="addModalTitle">Nuova credenziale</span><button class="iconbtn" id="closeModal" aria-label="Chiudi"><svg class="ic" aria-hidden="true"><use href="#i-chiudi"/></svg></button></div>
+    <div class="mcorpo">
     <div><label class="lbl">Titolo (anche disordinato)</label><input id="f_title" class="field" placeholder="es. quella roba di amazon, oppure CIE"></div>
     <div style="margin-top:14px"><label class="lbl">Campi</label></div>
     <div id="addFields"></div>
-    <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
-      <button id="addFieldRow" class="btn tratteggiato compatto" style="flex:1 1 40%">+ Aggiungi campo</button>
-      <button id="addOtpRow" class="btn" style="background:transparent;border:1px dashed var(--ok);color:var(--ok);margin-top:0;padding:8px;flex:0 0 auto;box-shadow:none" title="Inserisci a mano il secret 2FA">+ 2FA / OTP</button>
-      <button id="qrBtn" class="btn tratteggiato vio compatto" title="Leggi un QR (screenshot di setup o export authenticator)"><svg class="ic ic-16" aria-hidden="true"><use href="#i-qr"/></svg>Da QR</button>
-      <button id="genBtn" class="btn tratteggiato vio compatto" title="Genera una password sicura"><svg class="ic ic-16" aria-hidden="true"><use href="#i-dado"/></svg>Genera</button>
+    <div class="aggiunte">
+      <button id="addFieldRow" class="fant-btn"><svg class="ic ic-16" aria-hidden="true"><use href="#i-piu"/></svg>Campo</button>
+      <button id="addOtpRow" class="fant-btn" title="Inserisci a mano il secret 2FA"><svg class="ic ic-16" aria-hidden="true"><use href="#i-orologio"/></svg>2FA a mano</button>
+      <button id="qrBtn" class="fant-btn" title="Leggi un QR (screenshot di setup o export authenticator)"><svg class="ic ic-16" aria-hidden="true"><use href="#i-qr"/></svg>2FA da QR</button>
+      <button id="genBtn" class="fant-btn" title="Genera una password sicura"><svg class="ic ic-16" aria-hidden="true"><use href="#i-dado"/></svg>Genera</button>
     </div>
     <div id="genPop" class="gen-pop hidden"></div>
     <input id="qrFile" type="file" accept="image/*" class="hidden" />
@@ -1392,24 +1525,42 @@
         <div class="t1"><svg class="ic ic-16" aria-hidden="true"><use href="#i-avviso"/></svg>Voce critica</div>
         <div class="t2">Gli account da cui si rimette mano a tutto il resto: banca, email principale, SPID.</div>
       </div>
-      <div id="swCritical" class="sw"></div>
+      <div id="swCritical" class="sw" role="switch" tabindex="0" aria-checked="false" aria-label="Voce critica"></div>
     </div>
     <div id="critWarn" class="crit-warn hidden"></div>
-    <button id="saveCred" class="btn" style="margin-top:14px" disabled>Salva nel vault</button>
-    <p class="hint">Per la 2FA: il <b>secret</b> lo vedi <b>solo quando attivi la 2FA</b> sul sito (la chiave sotto il QR, o "inserimento manuale"). Già configurata nell'app authenticator? Non è più estraibile a mano — ma puoi usare <b>Da QR</b>: fai uno screenshot del QR di setup, oppure del QR di <b>"Esporta/Trasferisci account"</b> di Google Authenticator (importa tutti i secret in un colpo). La lettura del QR avviene <b>in locale nel browser</b>.</p>
+    <p class="hint">Per la 2FA: il <b>secret</b> lo vedi <b>solo quando attivi la 2FA</b> sul sito (la chiave sotto il QR, o "inserimento manuale"). Già configurata nell'app authenticator? Non è più estraibile a mano — ma puoi usare <b>2FA da QR</b>: fai uno screenshot del QR di setup, oppure del QR di <b>"Esporta/Trasferisci account"</b> di Google Authenticator (importa tutti i secret in un colpo). La lettura del QR avviene <b>in locale nel browser</b>.</p>
+    </div>
+    <div class="mpiede"><button id="saveCred" class="btn" disabled>Salva nel vault</button></div>
   </div>
 </div>
 
 <!-- ONBOARDING MODAL -->
 <div id="onboardModal" class="modal hidden">
-  <div class="card modalcard media rise">
+  <div class="card modalcard media rise" role="dialog" aria-modal="true" aria-label="Configurazione iniziale">
     <div class="mhead"><span>Configurazione iniziale</span><button id="closeOnboard" class="iconbtn" aria-label="Chiudi"><svg class="ic" aria-hidden="true"><use href="#i-chiudi"/></svg></button></div>
+    <div class="mcorpo">
     <p class="hint" style="margin-top:0">Inserisci subito i tuoi dati più importanti. Compila quello che vuoi (anche solo alcuni campi) e attiva la voce con la spunta; il resto lo aggiungi quando vuoi. <b>Tutto resta cifrato in locale.</b></p>
     <div id="onboardList"></div>
-    <button id="onboardSave" class="btn" style="margin-top:14px">Salva e inizia</button>
-    <button id="onboardSkip" class="btn fantasma">Salta per ora</button>
+    </div>
+    <div class="mpiede">
+      <button id="onboardSkip" class="btn fantasma">Salta per ora</button>
+      <button id="onboardSave" class="btn">Salva e inizia</button>
+    </div>
   </div>
 </div>
+
+<!-- BACKUP IN UNA FOTO: farlo (dalle impostazioni) e riaprirlo (dalla
+     schermata di blocco). Il lavoro sui pixel lo fa /static/foto.js in un
+     Worker; qui si sceglie, si aspetta e si legge com'e' andata. -->
+<div id="fotoModal" class="modal hidden">
+  <div class="card modalcard media rise" role="dialog" aria-modal="true" aria-labelledby="fotoTitolo">
+    <div class="mhead"><span><svg class="ic ic-20" aria-hidden="true"><use href="#i-immagine"/></svg><span id="fotoTitolo">Backup in una foto</span></span><button class="iconbtn" id="fotoChiudi" aria-label="Chiudi"><svg class="ic" aria-hidden="true"><use href="#i-chiudi"/></svg></button></div>
+    <div class="mcorpo" id="fotoCorpo"></div>
+    <div class="mpiede" id="fotoPiede"></div>
+  </div>
+</div>
+<input id="fotoScegli" type="file" accept="image/jpeg,image/png,image/webp" class="hidden" />
+<input id="fotoApriFile" type="file" accept="image/*" class="hidden" />
 
 <script src="/static/jsQR.js"></script>
 <script>
@@ -1426,25 +1577,53 @@ function ic(nome, cls){ return `<svg class="ic${cls?" "+cls:""}" aria-hidden="tr
 function scriviConteggio(n){ $("#pillDb").innerHTML = ic("database")+"<span>"+n+" voci</span>"; }
 
 /* ---- Il monogramma di una voce ----
-   L'iniziale del titolo su due neon del tema. Quali due li decide la
-   categoria (stessa somma su PC e telefono: `tinta()` in voce.dart), cosi'
-   le voci di una categoria si riconoscono a colpo d'occhio. Niente icone
-   dei servizi: andrebbero scaricate, e direbbero a chi le serve cosa c'e'
-   nel vault. */
+   L'iniziale del titolo su due colori del tema, o l'icona del servizio se la
+   voce ne ha uno conosciuto (lo dice il server: servizi.py). Le icone stanno
+   dentro l'app, in /static/servizi.json: scaricarle da Internet direbbe a chi
+   le serve cosa c'e' nel vault.
+
+   I colori li decide la categoria, con la sua posizione nell'elenco (`tinta()`
+   e' la stessa sul telefono, in voce.dart): finche' sono otto o meno, due
+   categorie non hanno mai gli stessi. */
 function tinta(cat){
+  if(!cat) return 0;
+  const i=CAT_LIST.indexOf(cat);
+  if(i>=0) return i%8;
   let h=0;
-  for(const ch of (cat||"")) h=(h*31+ch.codePointAt(0))%1000003;
-  return h%3;
+  for(const ch of cat) h=(h*31+ch.codePointAt(0))%1000003;
+  return h%8;
 }
 function iniziale(t){
   const m=(t||"").match(/[\p{L}\p{N}]/u);
   return m ? m[0].toLocaleUpperCase("it") : "·";
 }
+/* I disegni arrivano una volta sola, all'apertura della finestra. Fino ad
+   allora (o se il file mancasse) restano le iniziali. */
+let SERVIZI={};
+fetch("/static/servizi.json").then(r=>r.ok?r.json():null).then(j=>{
+  if(j && typeof j==="object"){ SERVIZI=j; ridisegnaMono(); }
+}).catch(()=>{});
+function ridisegnaMono(){ document.querySelectorAll(".mono").forEach(vestiMono); }
 function monoEl(c, cls){
   const m=document.createElement("span");
   m.className="mono"+(cls?" "+cls:""); m.setAttribute("aria-hidden","true");
-  m.dataset.tinta=tinta(c.category); m.textContent=iniziale(c.title);
+  m._voce={servizio:c.servizio, category:c.category}; m.textContent=iniziale(c.title);
+  vestiMono(m);
   return m;
+}
+function vestiMono(m){
+  if(!m._voce || m.classList.contains("servizio")) return;
+  m.dataset.tinta=tinta(m._voce.category);
+  const k=m._voce.servizio, s=k && Object.hasOwn(SERVIZI,k) ? SERVIZI[k] : null;
+  if(!s) return;
+  m.classList.add("servizio");
+  m.style.setProperty("--fondo","#"+s.fondo); m.style.setProperty("--segno","#"+s.segno);
+  if(!s.d){
+    const t=document.createElement("span"); t.className="sigla"+(s.sigla.length>2?" tre":""); t.textContent=s.sigla;
+    m.replaceChildren(t); return;
+  }
+  const NS="http://www.w3.org/2000/svg", v=document.createElementNS(NS,"svg"), p=document.createElementNS(NS,"path");
+  v.setAttribute("viewBox","0 0 24 24"); p.setAttribute("d",s.d); v.appendChild(p); m.replaceChildren(v);
 }
 /* La somiglianza si mostra com'e', con la virgola, fra 0 e 1: la ricerca ci
    somma un bonus per le parole esatte, e «1,24» non vorrebbe dire niente. */
@@ -1533,11 +1712,14 @@ $("#masterOcchio").addEventListener("click", ()=>{
 });
 initLock();
 
-async function doUnlock(){
+function doUnlock(){ return sblocca($("#master").value); }
+/* La master arriva come argomento: chi riapre il vault da una foto l'ha gia'
+   scritta li', e non deve ripassare dal campo della pagina. */
+async function sblocca(master){
   $("#lockErr").textContent=""; $("#lockErr").style.color="";
   const idle = FIRST_RUN ? "Crea il vault" : "Sblocca";
   $("#unlockBtn").disabled=true; $("#unlockBtn").textContent = FIRST_RUN ? "Creo il vault…" : "Sblocco…";
-  const {ok,j} = await api("/api/unlock",{master:$("#master").value});
+  const {ok,j} = await api("/api/unlock",{master});
   $("#unlockBtn").textContent = idle;
   if(!ok){ $("#lockErr").textContent = j.detail||"Errore"; $("#unlockBtn").disabled=false; return; }
   $("#lock").classList.add("hidden"); $("#app").classList.remove("hidden");
@@ -1654,15 +1836,18 @@ function addAIPath(text, path){
   const tag=document.createElement("div"); tag.className="ai-tag"; tag.textContent="mind"; wrap.appendChild(tag);
   const b=document.createElement("div"); b.className="bubble b-ai"; b.textContent=text; wrap.appendChild(b);
 
+  wrap.appendChild(percorsoEl(path));
+  r.appendChild(wrap); inChat(r);
+}
+function percorsoEl(path){
   const box=document.createElement("div"); box.className="pathbox";
   const p=document.createElement("span"); p.className="pathval"; p.textContent=path;
   const cp=document.createElement("button"); cp.className="iconbtn"; cp.innerHTML=ic("copia");
-  cp.title="Copia il percorso";
-  cp.onclick=async()=>{ try{await navigator.clipboard.writeText(path);}catch(e){}
+  cp.title="Copia il percorso"; cp.setAttribute("aria-label", cp.title);
+  cp.onclick=async()=>{ if(!await scriviAppunti(path)) return;
     cp.innerHTML=ic("spunta"); setTimeout(()=>{cp.innerHTML=ic("copia");},1200); };
-  box.appendChild(p); box.appendChild(cp);
-  wrap.appendChild(box);
-  r.appendChild(wrap); inChat(r);
+  box.append(p,cp);
+  return box;
 }
 function scroll(){ const m=$("#chat"); m.scrollTop=m.scrollHeight; }
 
@@ -1823,7 +2008,10 @@ function campoRiga(label, value){
     return riga;
   }
   if(!isSegreto(label)){
-    val.textContent=value;
+    // Un'email che non ci sta va a capo dopo la chiocciola o un punto, non a
+    // meta' di una parola. <wbr> non e' testo: chi copia copia il valore.
+    val.textContent="";
+    value.split(/(?<=[@.\/_-])(?=[^@.\/_\s-])/).forEach((p,i)=>{ if(i) val.append(document.createElement("wbr")); val.append(p); });
     if(value.length>48 || value.includes("\n") || /^(nota|note|notes)$/i.test((label||"").trim())) val.classList.add("lunga");
     else val.title=value;
     const cp=bottone("copia","Copia "+(label||"il valore"));
@@ -1878,7 +2066,6 @@ $("#q").addEventListener("keydown", e=>{ if(e.key==="Enter") send(); });
 function addFieldRow(label, value){
   const row=document.createElement("div"); row.className="fieldrow add-fieldrow";
   const l=document.createElement("input"); l.className="field lbl-in add-flabel"; l.placeholder="Etichetta (es. Email, PIN…)"; l.value=label||"";
-  l.style.fontFamily="var(--disp)"; l.style.fontSize="11px"; l.style.letterSpacing=".5px";
   const v=document.createElement("input"); v.className="field val-in add-fvalue"; v.placeholder="Valore"; v.value=value||"";
   v.style.fontFamily="var(--mono)";
   v.addEventListener("input", ()=>{
@@ -2002,7 +2189,7 @@ function buildGenPop(){
   pop.innerHTML=`
     <div class="gen-out">
       <input id="genOut" class="field" readonly style="margin-top:0" />
-      <button id="genCopy" class="iconbtn" title="Copia">⧉</button>
+      <button id="genCopy" class="iconbtn" title="Copia" aria-label="Copia"><svg class="ic" aria-hidden="true"><use href="#i-copia"/></svg></button>
       <button id="genRefresh" class="iconbtn" title="Rigenera" aria-label="Rigenera"><svg class="ic" aria-hidden="true"><use href="#i-aggiorna"/></svg></button>
     </div>
     <div class="gen-row">Lunghezza <input id="genLen" type="range" min="8" max="40" value="${dLen}"><span class="len" id="genLenVal">${dLen}</span></div>
@@ -2104,6 +2291,350 @@ $("#restoreFile").addEventListener("change", async (e)=>{
   else { $("#lockErr").style.color=""; $("#lockErr").textContent = j.detail||"Ripristino non riuscito."; }
   e.target.value="";
   caricaCopie();
+});
+
+/* ================= BACKUP IN UNA FOTO =================
+   Il vault cifrato scritto nei colori di una foto (foto.py lo prepara,
+   /static/foto.js lo scrive e lo rilegge, in un Worker). Qui c'e' il giro:
+   scegliere la foto, aspettare, sapere com'e' andata.
+
+   Non si dice «fatto» senza prova: il file gia' codificato in JPG o PNG si
+   riapre, si rilegge e si confrontano i byte, e solo se sono gli stessi si
+   salva. Un backup che non si riapre e' peggio di nessun backup.
+
+   `giro` cambia ogni volta che si chiude o si ricomincia: un passo partito
+   prima se ne accorge e si ferma, senza scrivere sopra a quello nuovo. */
+const FOTO={giro:0, worker:null, lascia:null, foto:null, seme:1, tipo:"image/jpeg", url:null, fase:""};
+const ANNULLATA=new Error("annullata");
+function el(tag, cls, testo){
+  const e=document.createElement(tag); if(cls) e.className=cls; if(testo!=null) e.textContent=testo; return e;
+}
+function bottone(testo, cls, onclick, icona){
+  const b=el("button",cls); b.innerHTML=icona ? ic(icona,"ic-16") : ""; b.append(testo); b.onclick=onclick; return b;
+}
+function fotoFerma(){
+  FOTO.giro++;
+  if(FOTO.worker){ FOTO.worker.terminate(); FOTO.worker=null; }
+  if(FOTO.lascia){ const l=FOTO.lascia; FOTO.lascia=null; l(ANNULLATA); }
+}
+function fotoUrl(blob){
+  // Prima si stacca chi la mostra: revocarla sotto un'immagine che sta ancora caricando e' un errore in console.
+  if(FOTO.url){ document.querySelectorAll("#fotoCorpo img").forEach(i=>{ if(i.src===FOTO.url) i.removeAttribute("src"); }); URL.revokeObjectURL(FOTO.url); }
+  FOTO.url=blob ? URL.createObjectURL(blob) : null; return FOTO.url; }
+function fotoChiudi(){
+  fotoFerma(); fotoUrl(null);
+  if(FOTO.foto){ FOTO.foto.close(); FOTO.foto=null; }
+  $("#fotoModal").classList.add("hidden");
+  $("#fotoCorpo").replaceChildren(); $("#fotoPiede").replaceChildren();   // con loro se ne va il campo della master
+}
+function fotoFaccia(fase, titolo, corpo, piede){
+  FOTO.fase=fase; $("#fotoTitolo").textContent=titolo;
+  $("#fotoCorpo").replaceChildren(...corpo.filter(Boolean)); $("#fotoPiede").replaceChildren(...piede.filter(Boolean));
+  $("#fotoCorpo").scrollTop=0;
+  $("#fotoModal").classList.remove("hidden");
+}
+/* Una domanda al Worker. I pixel passano di mano senza copiarli (`passa`):
+   sono cento megabyte. */
+function fotoChiedi(msg, passa){
+  return new Promise((ok,no)=>{
+    const w=FOTO.worker || (FOTO.worker=new Worker("/static/foto.js"));
+    FOTO.lascia=no;
+    w.onmessage=e=>{ FOTO.lascia=null; if(e.data.ok) ok(e.data); else no(new Error(e.data.messaggio)); };
+    w.onerror=()=>{ FOTO.lascia=null; no(new Error("Il lavoro sulla foto si è interrotto. Riprova.")); };
+    w.postMessage(msg, passa||[]);
+  });
+}
+function fotoTela(w,h){
+  const c=document.createElement("canvas"); c.width=w; c.height=h;
+  return [c, c.getContext("2d",{willReadFrequently:true})];
+}
+/* I pixel come sono scritti nel file: il profilo colore non si applica, o i
+   colori si sposterebbero e con loro il backup. */
+async function fotoLeggi(blob){
+  let b; try{ b=await createImageBitmap(blob,{colorSpaceConversion:"none",premultiplyAlpha:"none"}); }
+  catch(e){ throw new Error("Questa immagine non si apre: servono JPG, PNG o WebP."); }
+  const w=b.width, h=b.height;
+  if(w*h>120e6){ b.close(); throw new Error("Questa immagine è troppo grande: un backup di VaultMind non arriva a queste misure."); }
+  const [c,g]=fotoTela(w,h); g.drawImage(b,0,0); b.close();
+  const d=g.getImageData(0,0,w,h); c.width=c.height=0;
+  return fotoChiedi({op:"leggi",px:d.data,w,h},[d.data.buffer]);
+}
+const stessiByte=(a,b)=>a.length===b.length && a.every((x,i)=>x===b[i]);
+function base64Di(byte){ let s=""; for(let i=0;i<byte.length;i+=8192) s+=String.fromCharCode(...byte.subarray(i,i+8192)); return btoa(s); }
+
+/* ---- l'immagine disegnata dall'app ----
+   Notte sull'acqua con un gruppo di cristalli, nei colori del tema. Tutto
+   esce dal seme e in frazioni del lato, quindi l'anteprima piccola e la foto
+   da 12 milioni di pixel sono lo stesso disegno. */
+function disegnaCristalli(g,w,h,seme){
+  let x=(seme>>>0)||1; const rnd=()=>{ x=(x+0x6D2B79F5)|0; let t=Math.imul(x^x>>>15,1|x); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; };
+  const cs=getComputedStyle(document.body), col=n=>hexRgb(cs.getPropertyValue(n));
+  const mix=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k), css=(c,a=1)=>`rgba(${c.map(v=>Math.round(v)).join(",")},${a})`;
+  const chiaro=document.body.dataset.theme==="ghiaccio", BIANCO=[255,255,255], NERO=[4,5,14];
+  const A=col("--neon-1"), B=col("--neon-2"), C=col("--neon-3");
+  const tinte=[...Array(8)].map((_,i)=>[col("--da"+i),col("--a"+i)]).sort(()=>rnd()-.5).slice(0,3);
+  const u=Math.min(w,h), riva=h*(.70+rnd()*.06), cx=w*(.36+rnd()*.28);
+  const sfuma=(x0,y0,x1,y1,...s)=>{ const q=g.createLinearGradient(x0,y0,x1,y1); s.forEach(([p,c])=>q.addColorStop(p,c)); return q; };
+  const alone=(px,py,r,c,a)=>{ const q=g.createRadialGradient(px,py,0,px,py,r); q.addColorStop(0,css(c,a)); q.addColorStop(.45,css(c,a*.35)); q.addColorStop(1,css(c,0)); g.fillStyle=q; g.fillRect(px-r,py-r,2*r,2*r); };
+
+  // il cielo
+  const alto=chiaro?mix(A,BIANCO,.62):mix(NERO,A,.10), mezzo=chiaro?mix(B,BIANCO,.74):mix(NERO,A,.34), basso=chiaro?mix(C,BIANCO,.80):mix(mix(NERO,B,.42),C,.18);
+  g.globalAlpha=1; g.globalCompositeOperation="source-over";
+  g.fillStyle=sfuma(0,0,0,riva,[0,css(alto)],[.55,css(mezzo)],[1,css(basso)]); g.fillRect(0,0,w,h);
+  if(!chiaro) for(let i=0;i<320;i++){
+    const r=u*(.0006+.0014*rnd()*rnd()), sx=rnd()*w, sy=rnd()*riva*.92, a=.25+.7*rnd();
+    g.fillStyle=css(mix(BIANCO,B,rnd()*.5),a); g.beginPath(); g.arc(sx,sy,r,0,6.2832); g.fill();
+    if(i%40===0) alone(sx,sy,r*9,BIANCO,.5);
+  }
+  // l'aurora: strisce verticali che seguono una linea ondulata
+  g.globalCompositeOperation=chiaro?"soft-light":"screen";
+  [tinte[0][0],tinte[1][1],B].forEach((c,k)=>{
+    const f1=2+rnd()*3, f2=5+rnd()*5, p1=rnd()*6.28, p2=rnd()*6.28, y0=riva*(.30+.16*k+rnd()*.1), n=360;
+    for(let i=0;i<n;i++){
+      const q=i/n, y=y0+u*.09*Math.sin(q*f1+p1)+u*.03*Math.sin(q*f2+p2), alt=u*(.20+.14*Math.sin(q*f2*1.7+p1));
+      const a=(chiaro?.5:.30)*(.55+.45*Math.sin(q*f1*2.3+p2))*Math.sin(Math.PI*Math.min(1,q*1.1));
+      if(a<=.01) continue;
+      g.fillStyle=sfuma(0,y-alt,0,y+alt*.35,[0,css(c,0)],[.72,css(c,a)],[1,css(c,0)]);
+      // Bordi interi: due strisce accavallate di mezzo pixel fanno una riga.
+      const x0=Math.floor(i*w/n); g.fillRect(x0,y-alt,Math.floor((i+1)*w/n)-x0,alt*1.35);
+    }
+  });
+  alone(cx,riva,u*.75,tinte[0][0],chiaro?.55:.42);
+  g.globalCompositeOperation="source-over";
+  // le montagne lontane
+  for(let k=0;k<3;k++){
+    const f=[1.3,3.1,7.7,17].map(v=>[v*(1+rnd()*.6),rnd()*6.28]), base=riva-u*(.13-.045*k);
+    g.fillStyle=css(chiaro?mix(mix(A,B,.5),BIANCO,.62-.13*k):mix(mix(NERO,A,.30-.09*k),B,.10-.03*k));
+    g.beginPath(); g.moveTo(0,riva+2);
+    for(let i=0;i<=200;i++){ const q=i/200; let y=0; f.forEach(([v,p],j)=>{ y+=Math.sin(q*v*3+p)/(j+1); }); g.lineTo(q*w, base-y*u*.034); }
+    g.lineTo(w,riva+2); g.fill();
+  }
+  // i cristalli, dal piu' alto (dietro) al piu' basso
+  const quanti=8+Math.floor(rnd()*5), pezzi=[];
+  for(let i=0;i<quanti;i++){
+    const d=(i/(quanti-1)-.5)*2+(rnd()-.5)*.3, l=u*(.16+.40*Math.pow(1-Math.min(1,Math.abs(d)),1.1)+rnd()*.10);
+    pezzi.push({x:cx+d*u*.27, l, r:l*(.10+rnd()*.05), ang:d*.42+(rnd()-.5)*.14, t:tinte[i%3], s:.72+rnd()*.12, m:(rnd()-.5)*.5});
+  }
+  pezzi.sort((a,b)=>b.l-a.l).forEach(p=>{
+    g.save(); g.translate(p.x,riva+u*.012); g.rotate(p.ang);
+    const L=p.l, r=p.r, sp=-L*p.s, sm=sp+L*.05, mx=r*p.m, [d,a]=p.t;
+    const faccia=(punti,c1,c2)=>{ g.beginPath(); punti.forEach(([px,py],i)=>i?g.lineTo(px,py):g.moveTo(px,py)); g.closePath(); g.fillStyle=sfuma(0,-L,0,0,[0,css(c1)],[1,css(c2)]); g.fill(); };
+    const scuro=chiaro?mix(A,BIANCO,.25):mix(NERO,A,.35);
+    faccia([[-r,0],[-r,sp],[mx-r*.35,sm],[mx-r*.35,0]], mix(d,scuro,.30), mix(d,scuro,.72));
+    faccia([[mx-r*.35,0],[mx-r*.35,sm],[mx+r*.4,sm],[mx+r*.4,0]], mix(d,BIANCO,.42), mix(a,scuro,.38));
+    faccia([[mx+r*.4,0],[mx+r*.4,sm],[r,sp],[r,0]], mix(a,scuro,.12), mix(a,scuro,.62));
+    faccia([[-r,sp],[mx*.4,-L],[mx-r*.35,sm]], mix(d,BIANCO,.25), mix(d,scuro,.2));
+    faccia([[mx-r*.35,sm],[mx*.4,-L],[mx+r*.4,sm]], mix(a,BIANCO,.78), mix(d,BIANCO,.35));
+    faccia([[mx+r*.4,sm],[mx*.4,-L],[r,sp]], mix(a,BIANCO,.12), mix(a,scuro,.25));
+    g.strokeStyle=css(BIANCO,chiaro?.75:.38); g.lineWidth=u*.0012; g.lineJoin="round";
+    g.beginPath(); g.moveTo(mx-r*.35,0); g.lineTo(mx-r*.35,sm); g.lineTo(mx*.4,-L); g.lineTo(mx+r*.4,sm); g.lineTo(mx+r*.4,0); g.stroke();
+    g.restore();
+  });
+  g.globalCompositeOperation=chiaro?"soft-light":"screen"; alone(cx,riva-u*.05,u*.34,tinte[1][1],.38); g.globalCompositeOperation="source-over";
+  // l'acqua: la riva capovolta, piu' scura verso il basso, e qualche riflesso
+  g.save(); g.beginPath(); g.rect(0,riva,w,h-riva); g.clip();
+  g.translate(0,2*riva); g.scale(1,-1); g.drawImage(g.canvas,0,0); g.restore();
+  const fondo=chiaro?mix(B,BIANCO,.55):mix(NERO,A,.10);
+  g.fillStyle=sfuma(0,riva,0,h,[0,css(fondo,.30)],[1,css(fondo,.94)]); g.fillRect(0,riva,w,h-riva);
+  for(let i=0;i<70;i++){
+    const q=rnd(), y=riva+(h-riva)*q*q, l=u*(.02+.16*rnd())*(1+q), px=cx+(rnd()-.5)*u*(.7+q);
+    g.fillStyle=css(mix(tinte[i%3][1],BIANCO,.45),.05+.16*rnd()*(1-q)); g.fillRect(px-l/2,y,l,u*.0016*(1+q));
+  }
+  // la grana: toglie le bande alle sfumature e copre i quadretti del backup
+  const lato=192, [gr,gg]=fotoTela(lato,lato), dd=gg.createImageData(lato,lato);
+  for(let i=0;i<dd.data.length;i+=4){ const v=rnd()*255; dd.data[i]=dd.data[i+1]=dd.data[i+2]=v; dd.data[i+3]=chiaro?12:15; }
+  gg.putImageData(dd,0,0); g.fillStyle=g.createPattern(gr,"repeat"); g.fillRect(0,0,w,h);
+}
+/* La foto scelta (o il disegno) su tutta la tela, tagliando quel che avanza
+   dai lati: le misure buone per il backup non hanno le sue proporzioni esatte. */
+function fotoDisegna(g,w,h){
+  if(!FOTO.foto){ disegnaCristalli(g,w,h,FOTO.seme); return; }
+  const b=FOTO.foto, k=Math.max(w/b.width,h/b.height), lw=b.width*k, lh=b.height*k;
+  g.fillStyle="#fff"; g.fillRect(0,0,w,h);          // un PNG trasparente non deve uscire nero
+  g.imageSmoothingQuality="high"; g.drawImage(b,(w-lw)/2,(h-lh)/2,lw,lh);
+}
+const fotoMisura=()=>FOTO.foto ? [FOTO.foto.width,FOTO.foto.height] : [4032,3024];
+
+/* ---- farlo ---- */
+function fotoNuova(){
+  fotoFerma(); FOTO.foto=null; FOTO.seme=aCaso(4294967295)+1; FOTO.tipo="image/jpeg";
+  fotoScelta();
+}
+function fotoScelta(errore){
+  const [w,h]=fotoMisura(), r=Math.max(.5,Math.min(2,w/h)), [tela,g]=fotoTela(r>=1?880:Math.round(880*r), r>=1?Math.round(880/r):880);
+  tela.className="foto-vista"; tela.setAttribute("role","img"); tela.setAttribute("aria-label", FOTO.foto ? "La foto che hai scelto" : "Un paesaggio di cristalli disegnato da VaultMind");
+  fotoDisegna(g,tela.width,tela.height);
+  const scelte=el("div","aggiunte");
+  scelte.append(
+    bottone("Usa una mia foto…","fant-btn",()=>$("#fotoScegli").click(),"immagine"),
+    bottone(FOTO.foto ? "Disegnala tu" : "Disegnane un'altra","fant-btn",()=>{
+      if(FOTO.foto){ FOTO.foto.close(); FOTO.foto=null; } FOTO.seme=aCaso(4294967295)+1; fotoScelta(); },"scintilla"));
+  const riga=el("div","set-row"), t=el("div"), seg=el("div","segmenti ctl");
+  t.append(el("div","lab","Formato"), el("div","desc","JPG va bene quasi sempre. PNG pesa molto di più, ma regge meglio le modifiche."));
+  seg.setAttribute("role","group"); seg.setAttribute("aria-label","Formato");
+  [["image/jpeg","JPG"],["image/png","PNG"]].forEach(([v,n])=>{
+    const b=el("button","",n); b.setAttribute("aria-pressed",String(FOTO.tipo===v));
+    b.onclick=()=>{ FOTO.tipo=v; seg.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",String(x===b))); };
+    seg.append(b);
+  });
+  riga.append(t,seg); riga.style.marginTop="8px";
+  const p=el("p","mtesto","Il vault cifrato si nasconde nei colori di questa foto. Tienila dove vuoi: per riaprirla serve la tua master password.");
+  p.style.marginBottom="14px";
+  const err=errore ? el("div","foto-errore",errore) : null; if(err) err.setAttribute("role","alert");
+  const crea=bottone("Crea la foto","btn",fotoCrea);
+  fotoFaccia("scelta","Backup in una foto",[err,p,tela,scelte,riga],[bottone("Annulla","btn fantasma",fotoChiudi),crea]);
+  crea.focus();
+}
+$("#fotoScegli").addEventListener("change", async e=>{
+  const file=e.target.files[0]; e.target.value=""; if(!file) return;
+  let b; try{ b=await createImageBitmap(file); }   // qui il verso (EXIF) e il profilo colore si applicano: deve sembrare la foto di prima
+  catch(err){ fotoScelta("Questa immagine non si apre: servono JPG, PNG o WebP. Una foto HEIC dell'iPhone va prima salvata come JPG."); return; }
+  if($("#fotoModal").classList.contains("hidden") || FOTO.fase!=="scelta"){ b.close(); return; }
+  if(FOTO.foto) FOTO.foto.close();
+  FOTO.foto=b; fotoScelta();
+});
+function fotoAttesa(titolo, annulla){
+  const bar=el("div","prg"), pieno=el("i"), testo=el("div","mtesto"), vista=$("#fotoCorpo .foto-vista");
+  bar.append(pieno); pieno.style.transition="width 1.2s var(--ease)"; testo.style.marginTop="8px"; testo.setAttribute("role","status");
+  const box=el("div"); box.style.marginTop="16px"; box.append(bar,testo);
+  fotoFaccia("lavoro",titolo,[vista,box],[bottone("Annulla","btn fantasma",annulla)]);
+  return (quota,frase)=>{ bar.classList.toggle("indet",quota==null); if(quota!=null) pieno.style.width=quota+"%"; testo.textContent=frase; return paintTick(); };
+}
+async function fotoCrea(){
+  fotoFerma(); const giro=FOTO.giro, vivo=()=>{ if(giro!==FOTO.giro) throw ANNULLATA; };
+  const passo=fotoAttesa("Creo la foto…",()=>{ fotoFerma(); fotoScelta(); });
+  let tela=null;
+  try{
+    await passo(6,"Preparo il vault cifrato…"); vivo();
+    const {ok,j}=await api("/api/foto/prepara"); vivo();
+    if(!ok) throw new Error(j.detail||"Non sono riuscito a preparare il backup.");
+    const corpo=Uint8Array.from(atob(j.dati),c=>c.charCodeAt(0)), [w0,h0]=fotoMisura();
+    let m=(await fotoChiedi({op:"misure",w:w0,h:h0,byte:corpo.length})).misure; vivo();
+    if(!m){
+      // Una quadrata porta quasi il doppio di una panoramica: prima di dire
+      // «non ci sta» si prova quella.
+      m=(await fotoChiedi({op:"misure",w:1000,h:1000,byte:corpo.length})).misure; vivo();
+      if(m && FOTO.foto) throw new Error("In questa foto il tuo vault non ci sta: è troppo allungata. Scegline una più quadrata, o fattene disegnare una.");
+    }
+    if(!m) throw new Error("Il tuo vault è troppo grande per stare in una foto. Usa il backup in un file, in Impostazioni: contiene le stesse cose.");
+    await passo(20,"Disegno la foto…"); vivo();
+    let g; [tela,g]=fotoTela(m.w,m.h); fotoDisegna(g,m.w,m.h);
+    let d=g.getImageData(0,0,m.w,m.h);
+    await passo(48,"Nascondo il vault nei colori…"); vivo();
+    const s=await fotoChiedi({op:"scrivi",px:d.data,w:m.w,h:m.h,c:m.c,corpo},[d.data.buffer]); vivo(); d=null;
+    g.putImageData(new ImageData(s.px,m.w,m.h),0,0);
+    const png=FOTO.tipo==="image/png";
+    await passo(62,png?"La salvo come PNG…":"La salvo come JPG…"); vivo();
+    const blob=await new Promise(r=>tela.toBlob(r,FOTO.tipo,.92)); vivo();
+    if(!blob || blob.type!==FOTO.tipo) throw new Error("Non sono riuscito a creare l'immagine. Riprova con l'altro formato.");
+    if(blob.size>64*1024*1024) throw new Error("In PNG questa foto peserebbe più di 64 MB: scegli JPG.");
+    await passo(88,"La riapro per controllare che ci sia tutto…"); vivo();
+    const letto=await fotoLeggi(blob); vivo();
+    if(letto.errore || !stessiByte(letto.corpo,corpo))
+      throw new Error("Ho riaperto la foto e il backup non tornava, quindi non l'ho salvata. Prova con un'altra foto"+(png?".":", o col formato PNG."));
+    await passo(97,"La metto in Download…"); vivo();
+    const r=await fetch("/api/foto/salva",{method:"POST",headers:{"Content-Type":FOTO.tipo},body:blob}), e=await r.json().catch(()=>({})); vivo();
+    if(!r.ok) throw new Error(e.detail||"Non sono riuscito a salvare la foto.");
+    fotoFatta(blob,e,j.voci);
+  }catch(e){
+    if(giro!==FOTO.giro || e===ANNULLATA) return;
+    fotoScelta(e.message||"Qualcosa è andato storto. Riprova.");
+  }finally{ if(tela) tela.width=tela.height=0; }
+}
+function fotoFatta(blob, dove, voci){
+  if(FOTO.worker){ FOTO.worker.terminate(); FOTO.worker=null; }
+  const img=el("img","foto-vista"); img.src=fotoUrl(blob); img.alt="La foto col backup";
+  const p=el("p","mtesto"); const b=el("b","",voci===1?"Dentro c'è 1 voce.":`Dentro ci sono ${voci} voci.`); b.style.color="var(--t1)";
+  p.append(b," L'ho riaperta e ricontrollata: si legge tutta. È in Download, "+(blob.size/1048576).toLocaleString("it-IT",{maximumFractionDigits:1})+" MB.");
+  p.style.marginTop="14px"; p.setAttribute("role","status");
+  const ul=el("ul","consigli");
+  [["Su WhatsApp mandala come documento",", non come foto: le foto le rimpicciolisce, e il backup si cancella."],
+   ["Non rimpicciolirla, non ritagliarla, non stamparla",": conta solo il file originale."],
+   ["È il vault di adesso",": non si aggiorna da sola. Quando cambi qualcosa d'importante, fanne un'altra."],
+   ["Si riapre dalla schermata di blocco",", con la master password di oggi."]].forEach(([a,c])=>{
+    const li=el("li"); li.append(el("b","",a),c); ul.append(li); });
+  const fatto=bottone("Fatto","btn",fotoChiudi);
+  fotoFaccia("fatta","La foto è pronta",[img,p,percorsoEl(dove.path),ul],[fatto]);
+  fatto.focus();
+}
+
+/* ---- riaprirlo, dalla schermata di blocco ----
+   Prima si guarda cosa c'e' dentro e lo si dice; il vault si sostituisce solo
+   dopo il secondo si'. La master resta in una variabile di questo giro: il
+   campo dove e' stata scritta sparisce appena serve piu'. */
+$("#fotoApriBtn").onclick=()=>$("#fotoApriFile").click();
+$("#fotoApriFile").addEventListener("change", e=>{ const f=e.target.files[0]; e.target.value=""; if(f) fotoApri(f); });
+async function fotoApri(file){
+  fotoFerma(); const giro=FOTO.giro;
+  const img=el("img","foto-vista"); img.alt="La foto che hai scelto"; img.src=fotoUrl(file);
+  $("#fotoCorpo").replaceChildren(img);
+  const passo=fotoAttesa("Riapri da una foto",fotoChiudi);
+  passo(null,"Cerco il backup nella foto…");
+  let r; try{ r=await fotoLeggi(file); }catch(e){ if(giro!==FOTO.giro) return; r={errore:"altro",testo:e.message}; }
+  if(giro!==FOTO.giro) return;
+  if(r.errore){
+    if(r.errore==="altro") img.classList.add("hidden");
+    const [titolo,testo]={
+      nessuna:["Qui non c'è un backup","In questa foto non trovo un backup di VaultMind. Se sei sicuro che sia quella giusta, forse è una copia rimpicciolita: succede con le foto mandate su WhatsApp o salvate da un social. Cerca il file originale."],
+      rovinata:["Il backup è rovinato","In questa foto un backup c'era, ma dopo averla creata qualcuno l'ha rimpicciolita o modificata, e non si legge più. Cerca il file originale, quello salvato da VaultMind."],
+    }[r.errore] || ["La foto non si apre", r.testo];
+    const p=el("p","mtesto",testo); p.style.marginTop="14px"; p.setAttribute("role","alert");
+    const altra=bottone("Scegli un'altra foto","btn",()=>$("#fotoApriFile").click());
+    fotoFaccia("no",titolo,[img,p],[bottone("Chiudi","btn fantasma",fotoChiudi),altra]); altra.focus();
+    return;
+  }
+  fotoMaster(img, base64Di(r.corpo));
+}
+function fotoMaster(img, dati){
+  const giro=FOTO.giro;
+  const p=el("p","mtesto","Trovato: qui dentro c'è un backup di VaultMind. Per aprirlo serve la master password che usavi quando hai creato la foto."); p.style.margin="14px 0";
+  const lab=el("label","etichetta","Master password"), box=el("div","campo-neon"), inp=el("input"), occhio=el("button","azione"), err=el("div","err");
+  inp.type="password"; inp.id="fotoMasterCampo"; inp.autocomplete="off"; lab.htmlFor=inp.id; err.setAttribute("role","alert");
+  occhio.type="button"; const segna=()=>{ const v=inp.type==="text"; occhio.innerHTML=ic(v?"occhio-barrato":"occhio"); occhio.title=v?"Nascondi la password":"Mostra la password"; occhio.setAttribute("aria-label",occhio.title); };
+  occhio.onclick=()=>{ inp.type=inp.type==="password"?"text":"password"; segna(); inp.focus(); }; segna();
+  box.append(inp,occhio);
+  const vai=bottone("Apri","btn",async()=>{
+    const master=inp.value; if(!master || vai.disabled) return;
+    vai.disabled=true; vai.textContent="Apro…"; err.textContent="";
+    let r={ok:false,j:{}}; try{ r=await api("/api/foto/apri",{dati,master}); }catch(e){}
+    if(giro!==FOTO.giro) return;
+    if(!r.ok){ vai.disabled=false; vai.textContent="Apri"; err.textContent=r.j.detail||"Non sono riuscito ad aprirla. Riprova."; inp.select(); return; }
+    inp.value="";
+    fotoConferma(img, dati, master, r.j);
+  });
+  vai.disabled=true; inp.oninput=()=>{ vai.disabled=!inp.value; };
+  inp.onkeydown=e=>{ if(e.key==="Enter" && !e.repeat) vai.click(); };
+  fotoFaccia("master","Riapri da una foto",[img,p,lab,box,err],[bottone("Annulla","btn fantasma",fotoChiudi),vai]);
+  inp.focus();
+}
+function fotoConferma(img, dati, master, info){
+  const giro=FOTO.giro, quando=quandoCopia(info.quando/1000);
+  const p=el("p","mtesto"); p.style.marginTop="14px"; p.setAttribute("role","status");
+  const b=el("b","",(info.voci===1?"1 voce":info.voci+" voci")+(quando.startsWith("oggi")?", di ":", del ")+quando+"."); b.style.cssText="color:var(--t1);font-size:16px";
+  p.append(b,el("br"), FIRST_RUN ? "Su questo computer non c'è ancora un vault: questo diventa il tuo."
+    : "Prende il posto del vault che c'è adesso. Quello di adesso non si perde: finisce fra le copie automatiche.");
+  const err=el("div","err"); err.setAttribute("role","alert");
+  const vai=bottone(FIRST_RUN?"Usa questo vault":"Sostituisci il vault","btn",async()=>{
+    vai.disabled=true; vai.textContent="Un momento…"; err.textContent="";
+    let r={ok:false,j:{}}; try{ r=await api("/api/foto/apri",{dati,master,conferma:true}); }catch(e){}
+    if(!r.ok){ if(giro===FOTO.giro){ vai.disabled=false; vai.textContent="Riprova"; err.textContent=r.j.detail||"Ripristino non riuscito: il vault di prima è ancora al suo posto."; } return; }
+    fotoChiudi(); FIRST_RUN=false; ["#master","#master2"].forEach(s=>{ $(s).value=""; }); applyLockMode(); caricaCopie();
+    await sblocca(master); master="";
+    if(!$("#app").classList.contains("hidden")) avviso(`Vault ripreso dalla foto: ${info.voci===1?"1 voce":info.voci+" voci"}.`);
+  });
+  fotoFaccia("conferma","Ecco cosa c'è nella foto",[img,p,err],[bottone("Annulla","btn fantasma",fotoChiudi),vai]);
+  // Sul testo e non sul pulsante: qui si arriva premendo Invio, e un Invio di
+  // troppo sostituirebbe il vault prima di aver letto con cosa.
+  p.tabIndex=-1; p.style.outline="none"; p.focus();
+}
+$("#fotoChiudi").onclick=fotoChiudi;
+
+/* Esc chiude la finestra in cima, ma solo quelle in cui non si perde niente
+   di scritto: il modulo di una voce e l'import si chiudono con la X. */
+document.addEventListener("keydown", e=>{
+  if(e.key!=="Escape") return;
+  for(const [f,x] of [["#fotoModal","#fotoChiudi"],["#aggModal","#aggChiudi"],["#pickModal","#closePick"],["#syncModal","#closeSync"],["#setModal","#setClose"]])
+    if(!$(f).classList.contains("hidden")){ $(x).click(); return; }
 });
 
 /* ---- COPIE AUTOMATICHE (dalla schermata di blocco) ----
@@ -2315,7 +2846,6 @@ async function renderImportList(entries, source){
 function impFieldRow(label, value){
   const row=document.createElement("div"); row.className="fieldrow imp-fieldrow";
   const l=document.createElement("input"); l.className="field lbl-in imp-flabel"; l.placeholder="Etichetta (es. PIN)"; l.value=label||"";
-  l.style.fontFamily="var(--disp)"; l.style.fontSize="11px"; l.style.letterSpacing=".5px";
   const v=document.createElement("input"); v.className="field val-in imp-fvalue"; v.placeholder="Valore"; v.value=value||"";
   v.style.fontFamily="var(--mono)";
   if(!value){ v.style.borderColor="var(--warn)"; }
@@ -2374,7 +2904,7 @@ $("#commitBtn").onclick=async()=>{
   // quel momento password e secondo fattore stanno nello stesso posto.
   if(con2fa) msg += ` Di queste, ${con2fa} contengono anche un secret 2FA: `
     + `per gli account critici (banca, email principale) valuta se tenere il codice solo sul telefono.`;
-  addAI(msg);
+  addAI(msg); loadDb();
 };
 
 /* ---- INPUT VOCALE (Whisper locale, opzionale) ---- */
@@ -2456,8 +2986,7 @@ function openOnboarding(){
 function onbFieldRow(label, value){
   const row=document.createElement("div"); row.className="fieldrow onb-fieldrow";
   const l=document.createElement("input"); l.className="field lbl-in onb-flabel"; l.value=label||"";
-  l.style.fontFamily="var(--disp)"; l.style.fontSize="11px"; l.style.letterSpacing=".5px";
-  const v=document.createElement("input"); v.className="field val-in onb-fvalue"; v.placeholder="Valore (lascia vuoto se non ce l'hai)"; v.value=value||"";
+  const v=document.createElement("input"); v.className="field val-in onb-fvalue"; v.placeholder="Valore (facoltativo)"; v.value=value||"";
   v.style.fontFamily="var(--mono)";
   const rm=document.createElement("button"); rm.className="rmrow"; rm.setAttribute("aria-label","Togli la riga"); rm.innerHTML=ic("chiudi","ic-16"); rm.onclick=()=>row.remove();
   row.appendChild(l); row.appendChild(v); row.appendChild(rm);
@@ -2489,7 +3018,7 @@ $("#onboardSave").onclick=async()=>{
     if(ok){ saved++; scriviConteggio(j.count); }
   }
   $("#onboardSave").disabled=false; $("#onboardSave").textContent="Salva e inizia";
-  $("#onboardModal").classList.add("hidden");
+  $("#onboardModal").classList.add("hidden"); if(saved) loadDb();
   addAI(saved ? `Salvate ${saved} voci. Ora puoi chiederle: prova "pin della cie" o "home banking".`
               : "Niente da salvare (nessun campo compilato). Puoi aggiungere le voci col pulsante + quando vuoi.");
 };
@@ -2676,17 +3205,20 @@ async function openSettings(){
   $("#cmMsg").textContent=""; $("#setMsg").textContent="";
   $("#changeMasterBox").classList.add("hidden");
   $("#pairBox").classList.add("hidden");
+  $("#setBackupEsito").classList.add("hidden"); $("#setSvuotaBox").innerHTML="";
   if(_pairTimer){ clearInterval(_pairTimer); _pairTimer=null; }
   loadExtList();
   $("#setModal").classList.remove("hidden");
 }
-$("#setClose").onclick=()=>$("#setModal").classList.add("hidden");
+$("#setClose").onclick=()=>{ $("#setModal").classList.add("hidden");
+  ["#cmOld","#cmNew","#cmNew2"].forEach(s=>{ $(s).value=""; }); };   // password a meta' non restano nella pagina
 async function saveSetting(patch){
   const {ok,j}=await api("/api/settings",patch);
   if(ok){ SETTINGS=j.settings; flashSet("Salvato.","ok"); }
   else flashSet("Errore nel salvataggio.","err");
 }
-function flashSet(msg,kind){ const m=$("#setMsg"); m.textContent=msg; m.className="set-msg "+kind; setTimeout(()=>{m.textContent="";},2500); }
+function flashSet(msg,kind){ const m=$("#setMsg"); m.textContent=msg; m.className="set-msg "+kind;
+  clearTimeout(flashSet._t); flashSet._t=setTimeout(()=>{m.textContent="";}, msg.length>30 ? 6000 : 2500); }
 
 $("#setAutolock").addEventListener("change",e=>{ saveSetting({autolock_minutes:parseInt(e.target.value)}); resetAutolock(); });
 $("#setGenLen").addEventListener("change",e=>saveSetting({gen_length:parseInt(e.target.value)}));
@@ -2700,6 +3232,42 @@ $("#swOllama").addEventListener("click",()=>{ const on=!$("#swOllama").classList
 $("#swMic").addEventListener("click",()=>{ const on=!$("#swMic").classList.contains("on"); setSw($("#swMic"),on); saveSetting({mic_enabled:on}); applyMicSetting(on); });
 $("#swGenSym").addEventListener("click",()=>{ const on=!$("#swGenSym").classList.contains("on"); setSw($("#swGenSym"),on); saveSetting({gen_symbols:on}); });
 $("#setOpenImport").onclick=()=>{ $("#setModal").classList.add("hidden"); resetImport(); $("#importModal").classList.remove("hidden"); };
+$("#setBackup").onclick=async()=>{
+  const b=$("#setBackup"), box=$("#setBackupEsito"); b.disabled=true;
+  let r={ok:false,j:{}}; try{ r=await api("/api/backup_save"); }catch(e){}
+  b.disabled=false;
+  if(!r.ok){ flashSet(r.j.detail||"Backup non riuscito.","err"); return; }
+  box.innerHTML=""; box.appendChild(percorsoEl(r.j.path)); box.style.paddingBottom="12px"; box.classList.remove("hidden");
+  flashSet("Backup salvato.","ok");
+};
+$("#setFoto").onclick=()=>{ $("#setModal").classList.add("hidden"); fotoNuova(); };
+/* La conferma sta sotto il pulsante che l'ha chiesta. (In chat resta /clear,
+   con la sua: promptClearAll.) */
+$("#setSvuota").onclick=async()=>{
+  const posto=$("#setSvuotaBox"); if(posto.firstChild) return;
+  // Si conta adesso: l'elenco della pagina puo' essere di prima di un import,
+  // e qui si promette un numero prima di cancellare.
+  await loadDb(); if(posto.firstChild) return;
+  const n=DB_ENTRIES.length;
+  if(!n){ flashSet("Il vault è già vuoto.","ok"); return; }
+  const box=document.createElement("div"); box.className="del-confirm"; box.style.margin="0 0 4px";
+  const msg=document.createElement("span"); msg.className="msg";
+  msg.textContent = n===1 ? "Elimino l'unica voce del vault?" : `Elimino tutte le ${n} voci del vault?`;
+  const btns=document.createElement("div"); btns.style.cssText="display:flex;gap:8px";
+  const si=document.createElement("button"); si.className="fant-btn rosso"; si.textContent="Sì, svuota tutto";
+  const no=document.createElement("button"); no.className="fant-btn"; no.textContent="Annulla";
+  no.onclick=()=>{ box.remove(); $("#setSvuota").focus(); };
+  si.onclick=async()=>{
+    si.disabled=no.disabled=true;
+    let r={ok:false,j:{}}; try{ r=await api("/api/clear"); }catch(e){}
+    box.remove();
+    if(!r.ok){ flashSet(r.j.detail||"Non sono riuscito a svuotare il vault.","err"); return; }
+    scriviConteggio(r.j.count); flashSet(`Vault svuotato: ${r.j.removed} voci eliminate.`,"ok");
+    await loadDb(); if(!$("#catPanel").classList.contains("hidden")) renderCats();
+  };
+  btns.append(no,si); box.append(msg,btns); posto.appendChild(box);
+  box.scrollIntoView({block:"nearest"}); no.focus();
+};
 $("#swAgg").addEventListener("click",()=>{
   const on=!$("#swAgg").classList.contains("on");
   setSw($("#swAgg"),on); saveSetting({aggiornamenti:on});
@@ -2758,35 +3326,101 @@ function mostraStatoAgg(j){
   $("#aggControlla").classList.toggle("hidden", !j.attiva);
 }
 
+/* Le note della release dentro `box`. Le scriviamo noi in Markdown: qui i trattini diventano elenchi e le righe corte che
+   ne aprono uno diventano titoli, cosi' non resta niente di grezzo. Solo
+   textContent: il testo arriva dalla rete. */
+function noteIn(box, testo){
+  box.innerHTML="";
+  const righe=String(testo||"").replace(/\r/g,"").split("\n");
+  const vuota=r=>!r.trim(), punto=r=>/^\s*[-*•]\s+/.test(r);
+  const scrivi=(dove,s)=> s.split(/(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]*\))/).forEach(p=>{
+    if(!p) return;
+    const m=/^\*\*(.+)\*\*$/.exec(p), c=/^`(.+)`$/.exec(p), l=/^\[(.+)\]\(/.exec(p);
+    if(m||c){ const e=document.createElement(m?"b":"code"); e.textContent=(m||c)[1]; dove.append(e); }
+    else dove.append(l?l[1]:p.replace(/\*\*/g,""));
+  });
+  let ul=null, aperto=null, tronche=false;
+  righe.forEach((r,i)=>{
+    if(vuota(r)){ aperto=null; return; }
+    const s=r.trim();
+    if(s==="…"){ tronche=true; return; }
+    if(punto(r)){
+      if(!ul){ ul=document.createElement("ul"); box.append(ul); }
+      aperto=document.createElement("li"); scrivi(aperto, r.replace(/^\s*[-*•]\s+/,"")); ul.append(aperto); return;
+    }
+    if(aperto){ aperto.append(" "); scrivi(aperto,s); return; }   // la riga prosegue quella sopra
+    ul=null;
+    const dopo=righe.slice(i+1).find(x=>!vuota(x));
+    const titolo=/^#+\s/.test(s) || /^\*\*[^*]+\*\*:?$/.test(s) || (s.length<=48 && !/[.,;:!?]$/.test(s) && !!dopo && (punto(dopo)||dopo.trim()==="…"));
+    const e=document.createElement(titolo?"h4":"p");
+    scrivi(e, titolo ? s.replace(/^#+\s*/,"").replace(/^\*\*(.+?)\*\*:?$/,"$1") : s); box.append(e);
+    aperto = titolo ? null : e;
+  });
+  // Tagliate a meta': un titolo rimasto senza niente sotto non si mostra, e
+  // si dice dove leggere il resto.
+  if(tronche){
+    if(box.lastChild && box.lastChild.nodeName==="H4") box.lastChild.remove();
+    const b=document.createElement("button"); b.className="link-btn"; b.style.marginTop="4px";
+    b.textContent="Leggi tutte le novità nel browser";
+    b.onclick=()=>api("/api/open_url",{url:AGG.pagina});
+    box.append(b);
+  }
+}
+
+/* La finestra ha tre facce: «avviso» (c'e' una versione), «lavoro» (scarica e
+   installa: nel piede c'e' solo la barra) ed «errore». */
+let AGG_FASE="avviso";
+function faseAgg(fase){
+  AGG_FASE=fase;
+  $("#aggNote").classList.toggle("hidden", fase==="errore" || !$("#aggNote").firstChild);
+  $("#aggBarra").classList.toggle("hidden", fase!=="lavoro");
+  $("#aggDopo").classList.toggle("hidden", fase==="lavoro");
+  $("#aggOra").classList.toggle("hidden", fase==="lavoro");
+  $("#aggOra").disabled=$("#aggDopo").disabled=false;
+  $("#aggDopo").textContent = fase==="errore" ? "Chiudi" : "Più tardi";
+  $("#aggOra").textContent = fase==="errore" ? "Apri la pagina" : "Aggiorna";
+}
 function offriAggiornamento(j){
   const n = j.nuova; if(!n || !n.scaricabile) return;
   // I pulsanti della finestra leggono AGG: se arrivasse una risposta diversa
   // da quella mostrata, "Aggiorna" installerebbe un'altra versione.
   AGG = j;
   $("#aggTitolo").textContent = `VaultMind ${n.versione} disponibile`;
-  $("#aggTesto").textContent = `Hai la ${j.versione}. Si installa sopra quella attuale: il vault e le impostazioni restano dove sono.`
-    + " VaultMind si chiude e si riapre aggiornato.";
-  $("#aggNote").textContent = n.note || "";
-  $("#aggNote").classList.toggle("hidden", !n.note);
-  $("#aggOra").textContent = "Aggiorna"; $("#aggOra").classList.remove("hidden");
-  $("#aggBarra").classList.add("hidden");
-  $("#aggOra").disabled = false; $("#aggDopo").disabled = false;
+  noteIn($("#aggNote"), n.note);
+  $("#aggNote").parentElement.scrollTop = 0;
+  // Chi l'aveva gia' avviato e ha chiuso la finestra ritrova la barra.
+  if(j.fase==="scarico" || j.fase==="installo") lavoraAgg();
+  else {
+    $("#aggTesto").textContent = `Hai la ${j.versione}. Si installa sopra quella attuale: il vault e le impostazioni restano dove sono.`
+      + " VaultMind si chiude e si riapre aggiornato.";
+    faseAgg("avviso");
+  }
   $("#setModal").classList.add("hidden");
   $("#aggModal").classList.remove("hidden");
+}
+function lavoraAgg(){
+  $("#aggTesto").textContent = "Puoi continuare a usare VaultMind. Alla fine si chiude e si riapre da solo, aggiornato.";
+  faseAgg("lavoro"); barraAgg(0, "Avvio del download…");
+  clearInterval(AGG_VIGILE);
+  AGG_VIGILE = setInterval(vigilaAggiornamento, 1000);
 }
 
 /* Chiudere con la X = «non ora»: torna al prossimo sblocco. "Più tardi" è una
    risposta diversa, e vale 20 ore: chi l'ha detto non vuole esser richiesto
-   dieci volte nello stesso pomeriggio. */
-$("#aggChiudi").onclick = ()=>{ clearInterval(AGG_VIGILE); $("#aggModal").classList.add("hidden"); };
+   dieci volte nello stesso pomeriggio. Durante lo scarico la X nasconde e
+   basta: l'app fra poco si chiudera' da sola, e va detto prima. */
+$("#aggChiudi").onclick = ()=>{
+  $("#aggModal").classList.add("hidden");
+  if(AGG_FASE==="lavoro") avviso("L'aggiornamento continua: VaultMind si chiuderà e si riaprirà da solo.");
+};
 $("#aggDopo").onclick = async ()=>{
   const n = AGG && AGG.nuova;
   $("#aggModal").classList.add("hidden");
-  if(n) await api("/api/aggiornamento/rinvia", {versione:n.versione});
+  if(n && AGG_FASE==="avviso") await api("/api/aggiornamento/rinvia", {versione:n.versione});
 };
 $("#aggOra").onclick = async ()=>{
   const n = AGG && AGG.nuova; if(!n) return;
-  if(!n.scaricabile){ await api("/api/open_url", {url:n.pagina}); $("#aggModal").classList.add("hidden"); return; }
+  if(AGG_FASE==="errore"){ await api("/api/open_url", {url:n.pagina}); $("#aggModal").classList.add("hidden"); return; }
   $("#aggOra").disabled = true; $("#aggDopo").disabled = true;
   const {ok,j} = await api("/api/aggiornamento/installa", {});
   if(!ok){
@@ -2794,13 +3428,10 @@ $("#aggOra").onclick = async ()=>{
     avviso(j.detail || "Aggiornamento non avviato.", true);
     return;
   }
-  barraAgg(0, "Avvio del download…");
-  clearInterval(AGG_VIGILE);
-  AGG_VIGILE = setInterval(vigilaAggiornamento, 1000);
+  lavoraAgg();
 };
 
 function barraAgg(percento, testo){
-  $("#aggBarra").classList.remove("hidden");
   $("#aggBarraPieno").style.width = Math.max(0, Math.min(100, percento)) + "%";
   $("#aggBarraTesto").textContent = testo;
 }
@@ -2809,19 +3440,19 @@ function barraAgg(percento, testo){
    non risponde è il comportamento previsto, non un errore da mostrare. */
 async function vigilaAggiornamento(){
   const j = await chiediAggiornamento(false);
-  if(!j) return;
+  if(!j || AGG_FASE!=="lavoro") return;
   if(j.fase === "scarico") barraAgg(j.percento, `Scarico… ${j.percento}%`);
   else if(j.fase === "installo") barraAgg(100, "Installo: VaultMind si chiude e si riapre aggiornato.");
   else if(j.fase === "errore"){
     clearInterval(AGG_VIGILE);
-    $("#aggBarra").classList.add("hidden");
-    $("#aggTesto").textContent = (j.errore || "Aggiornamento non riuscito.")
-      + (j.a_mano ? " Puoi scaricarlo a mano dalla pagina delle release." : "");
+    // Un errore di rete arriva com'e' («HTTP Error 404: Not Found»): da solo non dice niente a nessuno.
+    const e = j.errore || "", testo = /[.!?]$/.test(e) ? e : `Non sono riuscito a scaricare la versione nuova${e ? ` (${e})` : ""}.`;
+    $("#aggTitolo").textContent = "Aggiornamento non riuscito";
+    $("#aggTesto").textContent = testo + (j.a_mano ? " Puoi scaricarlo a mano dalla pagina delle release." : "");
+    faseAgg("errore");
     // Senza la nostra firma la pagina non si consiglia: il setup finto sta li'.
-    $("#aggOra").textContent = "Apri la pagina";
     $("#aggOra").classList.toggle("hidden", !j.a_mano);
-    $("#aggOra").disabled = false; $("#aggDopo").disabled = false;
-    if(AGG && AGG.nuova) AGG.nuova.scaricabile = false;
+    if($("#aggModal").classList.contains("hidden")) avviso(testo, true);
   }
 }
 
@@ -2978,7 +3609,8 @@ async function loadDb(){
   CAT_LIST = j.categories || [];   // arrivano nella stessa risposta: un giro solo
   if(DB_SEL!=null && !dbVoce(DB_SEL)) DB_SEL=null;
   if(DB_CAT && !CAT_LIST.includes(DB_CAT)) DB_CAT="";
-  renderDb(); renderContesto();
+  renderDb(true); renderContesto();
+  ridisegnaMono();                 // l'ordine delle categorie decide i colori
   const c=dbVoce(DB_SEL);
   if(JSON.stringify(c)!==DB_FIRMA) renderDettaglio(c, false);
 }
@@ -2998,11 +3630,18 @@ function renderFiltri(){
   [""].concat(cats).forEach(n=>{
     const b=document.createElement("button"); b.textContent=n||"Tutte";
     b.setAttribute("aria-pressed", String(n===DB_CAT));
-    b.onclick=()=>{ DB_CAT=n; renderDb(); };
+    b.onclick=()=>{ DB_CAT=n; renderDb(); box.querySelector('[aria-pressed="true"]').focus(); };
     box.appendChild(b);
   });
 }
-function renderDb(){
+/* Un confronto solo per tutto l'elenco: `localeCompare` con le opzioni ne
+   fabbrica uno a ogni chiamata, e ordinare 800 voci costava 42 ms invece di 2. */
+const ALFABETO=new Intl.Collator("it",{sensitivity:"base",numeric:true});
+const RIGA=58;                     // l'altezza di `.riga` nello stile
+/* `tieni`: l'elenco e' lo stesso, solo piu' fresco (un sync, una voce
+   salvata), quindi si resta dov'eravamo. Con un filtro nuovo si riparte
+   dall'alto. */
+function renderDb(tieni){
   renderFiltri();
   const f=($("#dbFilter").value||"").trim().toLowerCase();
   const list=DB_ENTRIES.filter(c=>{
@@ -3013,22 +3652,26 @@ function renderDb(){
   });
   // In ordine di nome: con centinaia di voci si cerca a colpo d'occhio, e
   // l'ordine di inserimento non dice niente a nessuno.
-  list.sort((a,b)=> (a.title||"").localeCompare(b.title||"", "it", {sensitivity:"base", numeric:true}));
-  const grid=$("#dbGrid"); grid.innerHTML="";
-  if(!list.length){
-    $("#dbEmpty").textContent = DB_ENTRIES.length ? "Nessuna voce corrisponde al filtro."
+  list.sort((a,b)=> ALFABETO.compare(a.title||"", b.title||""));
+  const grid=$("#dbGrid"), su=tieni ? grid.scrollTop : 0;
+  const fuoco=tieni && grid.contains(document.activeElement) ? document.activeElement.dataset.id : null;
+  $("#dbLista").classList.toggle("hidden", !list.length);
+  $("#dbEmpty").classList.toggle("hidden", !!list.length);
+  if(!list.length) $("#dbEmpty").textContent = DB_ENTRIES.length ? "Nessuna voce corrisponde al filtro."
       : "Il vault è vuoto. Aggiungi la prima voce dalla chat, col pulsante +.";
-    $("#dbEmpty").classList.remove("hidden"); return;
-  }
-  $("#dbEmpty").classList.add("hidden");
-  // 800 righe in un frammento solo: la pagina si ricalcola una volta.
+  // 800 righe in un frammento solo: la pagina si ricalcola una volta, e solo
+  // per quelle in vista (content-visibility, nello stile).
   const frag=document.createDocumentFragment();
-  list.forEach(c=>frag.appendChild(rigaDb(c)));
-  grid.appendChild(frag);
+  list.forEach((c,i)=>{ const r=rigaDb(c); r._i=i; frag.appendChild(r); });
+  grid.replaceChildren(frag);
+  grid.scrollTop=su;
+  puntaRiga((fuoco && grid.querySelector(`[data-id="${fuoco}"]`)) || grid.querySelector('[aria-selected="true"]') || grid.firstChild);
+  if(fuoco){ const r=grid.querySelector('[tabindex="0"]'); if(r) r.focus({preventScroll:true}); }
+  renderLettere(list);
 }
 function rigaDb(c){
   const b=document.createElement("button"); b.className="riga"; b.setAttribute("role","option");
-  b.setAttribute("aria-selected", String(c.id===DB_SEL)); b.dataset.id=c.id;
+  b.setAttribute("aria-selected", String(c.id===DB_SEL)); b.dataset.id=c.id; b.tabIndex=-1;
   b.appendChild(monoEl(c));
   const t=document.createElement("span");
   const n=document.createElement("b"); n.textContent=c.title; t.appendChild(n);
@@ -3040,10 +3683,88 @@ function rigaDb(c){
   b.onclick=()=>apriVoceDb(c.id);
   return b;
 }
+/* Nel giro del Tab c'e' una riga sola, e dentro l'elenco ci si muove con le
+   frecce: prima, per arrivare alla voce aperta, servivano 800 Tab. */
+function puntaRiga(r){
+  const p=$('#dbGrid [tabindex="0"]'); if(p) p.tabIndex=-1;
+  if(r) r.tabIndex=0;
+}
+function vaiRiga(i){
+  const righe=$("#dbGrid").children; if(!righe.length) return;
+  const r=righe[Math.max(0,Math.min(righe.length-1,i))];
+  puntaRiga(r); r.focus({preventScroll:true}); r.scrollIntoView({block:"nearest"});
+}
+$("#dbGrid").addEventListener("keydown", e=>{
+  const r=e.target.closest(".riga"); if(!r || e.ctrlKey || e.altKey || e.metaKey) return;
+  const pagina=Math.max(1, Math.floor($("#dbGrid").clientHeight/RIGA)-1);
+  const i={ArrowDown:r._i+1, ArrowUp:r._i-1, PageDown:r._i+pagina, PageUp:r._i-pagina, Home:0, End:1e9}[e.key];
+  if(i===undefined) return;
+  e.preventDefault();
+  if(e.key==="ArrowUp" && r._i===0) $("#dbFilter").focus(); else vaiRiga(i);
+});
+$("#dbFilter").addEventListener("keydown", e=>{
+  if(e.key!=="ArrowDown") return;
+  const r=$('#dbGrid [tabindex="0"]'); if(r){ e.preventDefault(); vaiRiga(r._i); }
+});
+
+/* ---- le lettere accanto all'elenco ----
+   Solo con tante voci: sotto le quaranta si fa prima a scorrere. «#» e' tutto
+   quello che viene prima della A: un «Đ» o un «Ø», che stanno in mezzo,
+   prendono la lettera della riga sopra. */
+const LETTERE=["#",..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
+function letteraDi(t){
+  const c=(t||"").normalize("NFD").charAt(0).toUpperCase();
+  return c>="A" && c<="Z" ? c : "#";
+}
+let DB_LETTERE=[];                 // la lettera di ogni riga, nell'ordine
+function renderLettere(list){
+  const box=$("#dbLettere"); let ultima="#";
+  DB_LETTERE=list.map(c=>{ const l=letteraDi(c.title); return ultima = l==="#" ? ultima : l; });
+  const prima=new Map(); DB_LETTERE.forEach((l,i)=>{ if(!prima.has(l)) prima.set(l,i); });
+  const serve=list.length>=40 && prima.size>2;
+  box.classList.toggle("hidden", !serve); box.innerHTML="";
+  if(!serve) return;
+  LETTERE.forEach(l=>{
+    const b=document.createElement("button"); b.textContent=l; b.tabIndex=-1; b.dataset.l=l;
+    b.setAttribute("aria-label", l==="#" ? "Vai ai numeri" : "Vai alla "+l);
+    if(prima.has(l)) b.onclick=()=>{
+      const g=$("#dbGrid"), i=prima.get(l);
+      // Le ultime lettere non arrivano in cima (l'elenco finisce prima): si
+      // segna quella scelta, non quella della prima riga in vista.
+      _letteraFerma=true; g.scrollTop=i*RIGA; requestAnimationFrame(()=>requestAnimationFrame(()=>{ _letteraFerma=false; }));
+      puntaRiga(g.children[i]); segnaLettera(l);
+    };
+    else b.setAttribute("aria-disabled","true");
+    box.appendChild(b);
+  });
+  segnaLetteraVista();
+}
+let _letteraFerma=false, _letteraRaf=0;
+function segnaLettera(l){
+  $("#dbLettere").querySelectorAll("button").forEach(b=>{
+    const lei=b.dataset.l===l;
+    if(lei) b.setAttribute("aria-current","true"); else b.removeAttribute("aria-current");
+    b.tabIndex=lei ? 0 : -1;
+  });
+}
+function segnaLetteraVista(){ segnaLettera(DB_LETTERE[Math.min(DB_LETTERE.length-1, Math.round($("#dbGrid").scrollTop/RIGA))]); }
+$("#dbGrid").addEventListener("scroll", ()=>{
+  if(_letteraFerma || _letteraRaf || !$("#dbLettere").firstChild) return;
+  _letteraRaf=requestAnimationFrame(()=>{ _letteraRaf=0; segnaLetteraVista(); });
+}, {passive:true});
+$("#dbLettere").addEventListener("keydown", e=>{
+  const verso={ArrowDown:1,ArrowUp:-1,Home:1,End:-1}[e.key]; if(!verso) return;
+  e.preventDefault();
+  const vive=[...$("#dbLettere").querySelectorAll("button:not([aria-disabled])")], i=vive.indexOf(document.activeElement);
+  const b=e.key==="Home" ? vive[0] : e.key==="End" ? vive[vive.length-1] : vive[i+verso];
+  if(b){ b.click(); b.focus(); }
+});
+
 function apriVoceDb(id){
   DB_SEL=id;
-  document.querySelectorAll("#dbGrid .riga").forEach(r=> r.setAttribute("aria-selected", String(+r.dataset.id===id)));
-  const r=document.querySelector(`#dbGrid .riga[data-id="${id}"]`); if(r) r.scrollIntoView({block:"nearest"});
+  document.querySelectorAll('#dbGrid .riga[aria-selected="true"]').forEach(r=> r.setAttribute("aria-selected","false"));
+  const r=document.querySelector(`#dbGrid .riga[data-id="${id}"]`);
+  if(r){ r.setAttribute("aria-selected","true"); puntaRiga(r); r.scrollIntoView({block:"nearest"}); }
   renderDettaglio(dbVoce(id), true);
   pushRecente(id);
 }
@@ -3064,6 +3785,8 @@ function renderDettaglio(c, nuova){
   testa.appendChild(monoEl(c,"xl"));
   const t=document.createElement("div");
   const h=document.createElement("h2"); h.textContent=c.title; t.appendChild(h);
+  const lungo=(c.title||"").length;
+  if(lungo>36){ h.className=lungo>80 ? "lunghissimo" : "lungo"; testa.classList.add("lunga"); }
   const meta=document.createElement("div"); meta.className="det-meta";
   if(c.category){ const g=document.createElement("span"); g.className="tag"; g.textContent=c.category; meta.appendChild(g); }
   if(c.critical){ const k=document.createElement("span"); k.className="badge-crit"; k.textContent="critica"; meta.appendChild(k); }
@@ -3074,7 +3797,9 @@ function renderDettaglio(c, nuova){
   const az=document.createElement("div"); az.className="det-azioni";
   const indietro=document.createElement("button"); indietro.className="fant-btn det-indietro";
   indietro.innerHTML=ic("indietro","ic-16")+"<span>Elenco</span>";
-  indietro.onclick=()=> $("#dbPanel").classList.remove("aperta");
+  // L'elenco era nascosto: si rimette in vista la voce da cui si torna.
+  indietro.onclick=()=>{ $("#dbPanel").classList.remove("aperta");
+    const r=$('#dbGrid [tabindex="0"]'); if(r) vaiRiga(r._i); if($("#dbLettere").firstChild) segnaLetteraVista(); };
   const edit=document.createElement("button"); edit.className="fant-btn";
   edit.innerHTML=ic("matita","ic-16")+"<span>Modifica</span>";
   edit.onclick=()=>openEdit(c);
@@ -3118,7 +3843,7 @@ async function caricaVicine(box, id){
     b.appendChild(monoEl(v));
     const s=document.createElement("span");
     const n=document.createElement("b"); n.textContent=v.title;
-    const k=document.createElement("small"); k.textContent="Somiglianza "+fmtSomiglianza(v.score);
+    const k=document.createElement("small"); k.textContent="Simile "+fmtSomiglianza(v.score);   // corto: il numero deve starci intero
     s.append(n,k); b.appendChild(s);
     b.onclick=()=>apriVoceDb(v.id);
     el.appendChild(b);
@@ -3301,6 +4026,7 @@ async function controllaNovita(){
   SYNC_REV = j.revisione;
 
   await loadDb();                        // l'elenco aperto era già vecchio
+  if(!$("#catPanel").classList.contains("hidden") && !$("#catList input")) renderCats();
   scriviConteggio(DB_ENTRIES.length);    // e anche il numero in alto
   const u = j.ultimo || {};
   const pezzi = raccontaPezzi(u);
@@ -3515,81 +4241,81 @@ function renderCats(){
   const box = $("#catList"); box.innerHTML = "";
   CAT_LIST.forEach(n => box.appendChild(catRow(n, true)));
   const orfane = catVoci("");
-  if(orfane.length) box.appendChild(catRow("", false));
+  if(orfane.length || !CAT_LIST.length) box.appendChild(catRow("", false));
+  const n = CAT_LIST.length;
+  $("#catConto").textContent = !n ? "Nessuna ancora. Servono a ritrovare le voci: le crei tu, con i nomi che vuoi."
+    : (n === 1 ? "1 categoria" : n + " categorie") + (orfane.length ? "" : ", e ogni voce ha la sua");
 }
 
 function catRow(nome, vera){
-  const voci = catVoci(nome);
+  const voci = catVoci(nome).sort((a,b)=> ALFABETO.compare(a.title||"", b.title||"")), aperta = CAT_APERTE.has(nome);
   const row = document.createElement("div");
   row.className = "catrow" + (vera ? "" : " orfane");
 
-  const head = document.createElement("div"); head.className = "cathead";
-  const freccia = document.createElement("span");
-  freccia.style.color = "var(--t3)";
-  freccia.innerHTML = ic(CAT_APERTE.has(nome) ? "chevron-giu" : "chevron-destra", "ic-16");
+  const head = document.createElement("button"); head.className = "cathead";
+  head.setAttribute("aria-expanded", String(aperta));
+  const punto = document.createElement("span"); punto.className = "cat-punto"; punto.dataset.tinta = tinta(nome);
   const nm = document.createElement("span"); nm.className = "nm";
-  nm.textContent = vera ? nome : "Senza categoria";
+  nm.textContent = vera ? nome : "Senza categoria"; nm.title = nm.textContent;
   const cnt = document.createElement("span"); cnt.className = "cnt";
   cnt.textContent = voci.length === 1 ? "1 voce" : voci.length + " voci";
-  const sp = document.createElement("span"); sp.className = "sp";
-  head.append(freccia, nm, cnt, sp);
-
-  if(vera){
-    head.appendChild(catBtn("piu", "Scegli quali voci mettere qui", (e)=>{
-      e.stopPropagation(); openPick(nome);
-    }));
-    head.appendChild(catBtn("matita", "Rinomina", (e)=>{ e.stopPropagation(); rinominaCat(row, nome); }));
-    const del = catBtn("cestino", "Elimina la categoria", async (e)=>{
-      e.stopPropagation();
-      const avviso = voci.length
-        ? `Eliminare la categoria "${nome}"?\n\nLe ${voci.length} voci che contiene NON vengono eliminate: restano nel vault, senza categoria.`
-        : `Eliminare la categoria "${nome}"? È vuota.`;
-      if(!confirm(avviso)) return;
-      const {ok,j} = await api("/api/category_delete", {name:nome});
-      if(!ok){ alert(j.detail || "Non è stato possibile eliminare la categoria."); return; }
-      CAT_APERTE.delete(nome);
-      loadCats();
-    });
-    del.style.borderColor = "var(--err)"; del.style.color = "var(--err)";
-    head.appendChild(del);
-  }
-
+  head.append(punto, nm, cnt);
+  head.insertAdjacentHTML("beforeend", ic("chevron-destra", "ic-16"));
   head.addEventListener("click", ()=>{
-    if(CAT_APERTE.has(nome)) CAT_APERTE.delete(nome); else CAT_APERTE.add(nome);
-    renderCats();
+    if(aperta) CAT_APERTE.delete(nome); else CAT_APERTE.add(nome);
+    const nuova = catRow(nome, vera); row.replaceWith(nuova);
+    nuova.querySelector(".cathead").focus();
   });
   row.appendChild(head);
+  if(!aperta) return row;
 
-  if(CAT_APERTE.has(nome)){
-    const body = document.createElement("div"); body.className = "catbody";
-    if(!voci.length){
-      const v = document.createElement("div"); v.className = "catvuota";
-      v.textContent = vera ? "Ancora nessuna voce qui dentro." : "";
-      body.appendChild(v);
-    }
-    voci.forEach(c=>{
-      const r = document.createElement("div"); r.className = "catvoce";
-      const t = document.createElement("span"); t.className = "t"; t.textContent = c.title;
-      r.append(t);
-      if(vera){
-        r.appendChild(catBtn("chiudi", "Togli dalla categoria", async ()=>{
-          const {ok,j} = await api("/api/set_category", {ids:[c.id], name:""});
-          if(!ok){ alert(j.detail || "Non riuscito."); return; }
-          loadCats();
-        }));
-      }
-      body.appendChild(r);
-    });
-    row.appendChild(body);
+  const body = document.createElement("div"); body.className = "catbody";
+  if(vera){
+    const az = document.createElement("div"); az.className = "cat-azioni";
+    az.append(
+      catBtn("piu", "Aggiungi voci", ()=> openPick(nome)),
+      catBtn("matita", "Rinomina", ()=> rinominaCat(row, nome)),
+      catBtn("cestino", "Elimina categoria", async ()=>{
+        const avviso = voci.length
+          ? `Eliminare la categoria "${nome}"?\n\nLe ${voci.length} voci che contiene NON vengono eliminate: restano nel vault, senza categoria.`
+          : `Eliminare la categoria "${nome}"? È vuota.`;
+        if(!confirm(avviso)) return;
+        const {ok,j} = await api("/api/category_delete", {name:nome});
+        if(!ok){ alert(j.detail || "Non è stato possibile eliminare la categoria."); return; }
+        CAT_APERTE.delete(nome);
+        loadCats();
+      }));
+    az.lastChild.classList.add("rosso");
+    body.appendChild(az);
   }
+  if(!voci.length){
+    const v = document.createElement("div"); v.className = "catvuota";
+    v.textContent = vera ? "Ancora nessuna voce qui dentro." : "Il vault è vuoto.";
+    body.appendChild(v);
+  }
+  voci.forEach(c=>{
+    const r = document.createElement("div"); r.className = "catvoce";
+    const t = document.createElement("span"); t.className = "t"; t.textContent = c.title;
+    r.append(t);
+    if(vera){
+      const via = document.createElement("button"); via.className = "azione"; via.innerHTML = ic("chiudi", "ic-14");
+      via.title = "Togli dalla categoria"; via.setAttribute("aria-label", "Togli " + c.title + " dalla categoria");
+      via.addEventListener("click", async ()=>{
+        const {ok,j} = await api("/api/set_category", {ids:[c.id], name:""});
+        if(!ok){ alert(j.detail || "Non riuscito."); return; }
+        loadCats();
+      });
+      r.appendChild(via);
+    }
+    body.appendChild(r);
+  });
+  row.appendChild(body);
   return row;
 }
 
-function catBtn(testo, titolo, onclick){
+function catBtn(icona, testo, onclick){
   const b = document.createElement("button");
-  b.className = "iconbtn"; b.innerHTML = ic(testo, "ic-16"); b.title = titolo;
-  b.setAttribute("aria-label", titolo);
-  b.style.padding = "5px 9px"; b.style.fontSize = "12px";
+  b.className = "fant-btn"; b.innerHTML = ic(icona, "ic-16") + "<span>" + testo + "</span>";
   b.addEventListener("click", onclick);
   return b;
 }
@@ -3603,7 +4329,7 @@ function chiediNome(dove, valore, etichetta, onOk){
   box.style.cssText = "display:flex;gap:8px;align-items:center;padding:12px 14px";
   const inp = document.createElement("input");
   inp.className = "field"; inp.value = valore; inp.placeholder = "es. Banche";
-  inp.style.cssText = "flex:1;padding:8px 10px;font-size:13px";
+  inp.style.cssText = "flex:1;min-width:0;margin:0;height:36px;padding:0 12px;font:500 14px var(--body)";
   const ok = document.createElement("button");
   ok.className = "iconbtn"; ok.textContent = etichetta;
   const no = document.createElement("button");
@@ -3640,7 +4366,6 @@ $("#catNewBtn").addEventListener("click", ()=>{
     loadCats();
   });
 });
-$("#catRefreshBtn").addEventListener("click", loadCats);
 
 /* ---- scelta multipla delle voci da mettere in una categoria ---- */
 let PICK_CAT = "";
@@ -3660,7 +4385,8 @@ function renderPick(){
   const list = f
     ? DB_ENTRIES.filter(c => (c.title||"").toLowerCase().includes(f) ||
                              (c.tags||[]).some(t=>t.toLowerCase().includes(f)))
-    : DB_ENTRIES;
+    : DB_ENTRIES.slice();
+  list.sort((a,b)=> ALFABETO.compare(a.title||"", b.title||""));
   const box = $("#pickList"); box.innerHTML = "";
   list.forEach(c=>{
     const gia = (c.category||"") === PICK_CAT;
@@ -3697,7 +4423,7 @@ $("#pickConfirm").addEventListener("click", async ()=>{
   CAT_APERTE.add(PICK_CAT);
   loadCats();
 });
-$("#dbFilter").addEventListener("input", renderDb);
+$("#dbFilter").addEventListener("input", ()=>renderDb());
 
 $("#dbRefreshBtn").addEventListener("click", loadDb);
 
@@ -3719,14 +4445,13 @@ function promptClearAll(){
     const {ok,j}=await api("/api/clear");
     if(ok){ scriviConteggio(j.count);
       addAI(`Database svuotato: rimosse ${j.removed} voci. Puoi aggiungerne di nuove col pulsante + o con l'import.`);
-      if(!$("#dbPanel").classList.contains("hidden")) loadDb();
+      loadDb();
     } else addAI(j.detail||"Errore durante lo svuotamento.");
   };
   no.onclick=()=>{ btns.remove(); addAI("Annullato. Nessuna voce è stata toccata."); };
   btns.appendChild(yes); btns.appendChild(no); wrap.appendChild(btns);
   r.appendChild(wrap); inChat(r);
 }
-$("#dbClearBtn").addEventListener("click", ()=>{ switchTab("chat"); promptClearAll(); });
 
 /* ================= LA COSTELLAZIONE =================
    Lo sfondo «costellazione»: punti su un guscio sferico, ruotati piano e

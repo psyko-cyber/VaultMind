@@ -71,6 +71,21 @@ class TestVersioneUnica(unittest.TestCase):
         self.assertNotRegex(iss, r'(?m)^#define\s+MyAppVersion\s+"')
         self.assertIn("#ifndef MyAppVersion", iss)
 
+    def test_app_e_installer_si_dicono_le_stesse_cose(self):
+        # Il giro dell'aggiornamento sta meta' in Python e meta' in Pascal, e
+        # si prova solo a mano (24/12/2026: da 37 secondi con un avviso
+        # bloccante a 6). Qui almeno si controlla che i nomi coincidano.
+        with open(os.path.join(_REPO, "installer", "VaultMind.iss"),
+                  encoding="utf-8", errors="replace") as f:
+            iss = f.read()
+        with open(os.path.join(_REPO, "VaultMind_Windows", "app", "aggiornamenti.py"),
+                  encoding="utf-8") as f:
+            app = f.read()
+        for nome in ("RELAUNCH", "RIPARTITO", "SICHIUDE"):
+            with self.subTest(parametro=nome):
+                self.assertIn(f"{{param:{nome}|0}}", iss)
+                self.assertIn(f"/{nome}=1", app)
+
 
 if __name__ == "__main__":
     unittest.main()

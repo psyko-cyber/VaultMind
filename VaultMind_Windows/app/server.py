@@ -6,6 +6,7 @@ dell'esecuzione. Nessun endpoint è esposto sulla rete: il bind è loopback.
 """
 
 from __future__ import annotations
+import base64
 import contextlib
 import mimetypes
 import os
@@ -26,7 +27,7 @@ from pydantic import BaseModel
 
 from .crypto_store import (VaultStore, WrongPassword, VaultCorrupted,
                            copia_di_sicurezza, elenco_copie, cartella_copie,
-                           scrivi_atomico, sostituisci_vault)
+                           scrivi_atomico, sostituisci_vault, cifra_blob)
 from .embedding import Embeddings
 from .search import SearchIndex, interpret
 from .import_parse import heuristic_extract
@@ -37,8 +38,10 @@ from . import sync_net
 from . import __version__
 from . import aggiornamenti
 from . import appunti
+from . import foto
 from . import llm
 from . import master as regole_master
+from . import servizi
 from . import totp
 from . import transcribe
 
@@ -916,6 +919,11 @@ def unlock(body: UnlockIn):
     }
 
 
+def _servizio(c) -> Optional[str]:
+    """La chiave dell'icona da disegnare (`servizi.json`), o None."""
+    return servizi.servizio_di(c.title, ((f.label, f.value) for f in c.fields))
+
+
 @app.post("/api/query")
 def query(body: QueryIn):
     _require_unlocked()
@@ -944,12 +952,12 @@ def query(body: QueryIn):
     if kind == "ambiguous":
         reply = (llm.phrase(body.text, titles, kind="ambiguous") if _use_llm else None) or f"Ho trovato {len(picks)} voci simili. Quale intendevi?"
         return {"kind": "ambiguous", "reply": reply,
-                "results": [r.cred.public() | {"score": round(r.score, 3)} for r in picks]}
+                "results": [r.cred.public() | {"servizio": _servizio(r.cred), "score": round(r.score, 3)} for r in picks]}
 
     cred = picks[0].cred
     reply = (llm.phrase(body.text, titles, kind="single") if _use_llm else None) or "Ecco cosa ho trovato:"
     return {"kind": "single", "reply": reply,
-            "results": [{"id": cred.id, "title": cred.title,
+            "results": [{"id": cred.id, "title": cred.title, "servizio": _servizio(cred),
                          "fields": [{"label": f.label, "value": f.value} for f in cred.fields],
                          "tags": cred.tags, "critical": cred.critical,
                          "category": cred.category, "mod": cred.mod,
@@ -967,7 +975,7 @@ def reveal(body: QueryIn):
     cred = S.store.get(cred_id)
     if not cred:
         raise HTTPException(status_code=404, detail="voce non trovata")
-    return {"id": cred.id, "title": cred.title,
+    return {"id": cred.id, "title": cred.title, "servizio": _servizio(cred),
             "fields": [{"label": f.label, "value": f.value} for f in cred.fields],
             "tags": cred.tags, "critical": cred.critical,
             "category": cred.category, "mod": cred.mod}
@@ -1116,17 +1124,95 @@ def backup_save():
     _require_unlocked()
     if not os.path.exists(DEFAULT_VAULT):
         raise HTTPException(status_code=404, detail="Nessun vault da esportare.")
+    dest = _posto_backup("vaultmind-backup", "json")
+    dest.write_text(Path(DEFAULT_VAULT).read_text(encoding="utf-8"), encoding="utf-8")
+    return {"ok": True, "path": str(dest), "name": dest.name}
+
+
+def _posto_backup(inizio: str, est: str) -> Path:
+    """Dove va un backup nuovo: Download, con la data e l'ora nel nome."""
     # Su Windows la cartella su disco resta "Downloads" anche in italiano;
     # se manca (o su altri sistemi) si ripiega sulla home.
     dest_dir = Path.home() / "Downloads"
     if not dest_dir.is_dir():
         dest_dir = Path.home()
-    nome = f"vaultmind-backup-{time.strftime('%Y%m%d-%H%M')}.json"
-    dest = dest_dir / nome
+    dest = dest_dir / f"{inizio}-{time.strftime('%Y%m%d-%H%M')}.{est}"
     if dest.exists():                       # due backup nello stesso minuto
-        dest = dest_dir / f"vaultmind-backup-{time.strftime('%Y%m%d-%H%M%S')}.json"
-    dest.write_text(Path(DEFAULT_VAULT).read_text(encoding="utf-8"), encoding="utf-8")
+        dest = dest_dir / f"{inizio}-{time.strftime('%Y%m%d-%H%M%S')}.{est}"
+    return dest
+
+
+# ---------------- backup dentro una foto ----------------
+# Il pacchetto cifrato lo fa foto.py; a scriverlo nei colori (e a rileggerlo) e'
+# la pagina, con web/foto.js: qui le immagini passano e basta, quindi l'exe non
+# si porta dietro nessuna libreria per aprirle.
+
+@app.post("/api/foto/prepara")
+def foto_prepara():
+    """I byte da nascondere nella foto. Sono cifrati con la chiave del vault:
+    li legge solo chi ha la master password."""
+    _require_unlocked()
+    dati = foto.imballa(S.store.contenuto(), S.store.chiave, S.store.salt)
+    return {"dati": base64.b64encode(dati).decode("ascii"), "voci": len(S.store.entries)}
+
+
+@app.post("/api/foto/salva")
+async def foto_salva(request: Request):
+    """Scrive la foto pronta in Download e dice dove (come `backup_save`). Il
+    corpo sono i byte dell'immagine: in base64 dentro un JSON sarebbero un
+    terzo in piu', per niente."""
+    _require_unlocked()
+    dati = await request.body()      # la misura l'ha gia' limitata `_guardia`
+    est = ("jpg" if dati.startswith(b"\xff\xd8\xff")
+           else "png" if dati.startswith(b"\x89PNG\r\n\x1a\n") else None)
+    if est is None:
+        raise HTTPException(status_code=400, detail="Non è una foto JPG o PNG.")
+    dest = _posto_backup("vaultmind-foto", est)
+    try:
+        dest.write_bytes(dati)
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"Non sono riuscito a salvare la foto ({exc}).")
     return {"ok": True, "path": str(dest), "name": dest.name}
+
+
+class FotoIn(BaseModel):
+    dati: str
+    master: str
+    conferma: bool = False
+
+@app.post("/api/foto/apri")
+def foto_apri(body: FotoIn):
+    """Apre il backup trovato in una foto. Senza `conferma` dice solo cosa c'e'
+    dentro; con `conferma` lo mette al posto del vault, che finisce in `copie/`
+    come per ogni ripristino. A vault bloccato, come `/api/restore`.
+
+    La master si chiede subito e non dopo: serve ad aprire il pacchetto, e
+    cosi' non si sostituisce niente con una foto che poi non si apre."""
+    if S.store is not None and S.store.unlocked:
+        raise HTTPException(status_code=400, detail="Blocca il vault prima di ripristinare un backup.")
+    attesa = _freno_attesa()
+    if attesa:
+        raise HTTPException(status_code=429,
+                            detail=f"Troppi tentativi sbagliati: riprova tra {attesa} secondi.")
+    try:
+        p = foto.spacchetta(base64.b64decode(body.dati, validate=True), body.master)
+    except WrongPassword:
+        _freno_sbagliata()
+        raise HTTPException(status_code=403,
+                            detail="Questa master password non apre la foto. Serve quella che "
+                                   "usavi quando l'hai creata.")
+    except (VaultCorrupted, ValueError):
+        raise HTTPException(status_code=400, detail="In questa foto non c'è un backup di VaultMind.")
+    voci = json.loads(p["contenuto"].decode("utf-8")).get("credentials")
+    # Prima di mettere da parte un vault buono si guarda che questo lo sia.
+    if not isinstance(voci, list) or not all(isinstance(v, dict) for v in voci):
+        raise HTTPException(status_code=400, detail="Il backup in questa foto non è leggibile.")
+    fuori = {"ok": True, "voci": len(voci),
+             "quando": p["quando"], "copia": None}
+    if body.conferma:
+        testo = cifra_blob(p["contenuto"], p["chiave"], p["sale"]).decode("utf-8")
+        fuori["copia"] = _ripristina(testo)["copia"]
+    return fuori
 
 
 @app.post("/api/restore")
@@ -1206,7 +1292,7 @@ def vicine(body: TotpIn):
     _require_unlocked()
     _require_index()
     return {"vicine": [{"id": r.cred.id, "title": r.cred.title,
-                        "category": r.cred.category,
+                        "category": r.cred.category, "servizio": _servizio(r.cred),
                         "score": round(max(0.0, r.score), 3)}
                        for r in S.index.vicine(body.cred_id)]}
 
@@ -1259,6 +1345,7 @@ def list_entries():
         result.append({
             "id": c.id,
             "title": c.title,
+            "servizio": _servizio(c),
             "tags": c.tags,
             "critical": c.critical,
             "category": c.category,
@@ -1639,6 +1726,10 @@ def _agg_lavora(info: dict) -> None:
         if not aggiornamenti.installa(percorso):
             _AGG.update(fase="errore",
                         errore="Windows non ha avviato il programma di installazione.")
+            return
+        # Il tempo di far leggere alla pagina «sto installando», poi si esce.
+        time.sleep(1.2)
+        aggiornamenti.chiudi_app()
     except Exception as exc:
         _AGG.update(fase="errore", errore=str(exc))
 

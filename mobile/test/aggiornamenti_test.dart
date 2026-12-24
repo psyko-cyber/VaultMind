@@ -116,22 +116,7 @@ void main() {
     });
   });
 
-  group('note e impronte', () {
-    test('le note diventano testo semplice', () {
-      final note = notePulite(leggiRelease(_release())!.note);
-      expect(note.contains('#'), isFalse);
-      expect(note.contains('**'), isFalse);
-      expect(note.contains('\n\n\n'), isFalse);
-      expect(note.startsWith('Novita'), isTrue);
-    });
-
-    test('le note lunghe si tagliano', () {
-      final note =
-          notePulite(List.generate(50, (i) => '$i').join('\n'), righe: 5);
-      expect(note.split('\n').length, 6);
-      expect(note.split('\n').last, '…');
-    });
-
+  group('impronte', () {
     test('i formati di SHA256SUMS.txt', () {
       final atteso = 'a' * 64;
       for (final riga in [

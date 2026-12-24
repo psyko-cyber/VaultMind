@@ -9,7 +9,12 @@ else:
     BASE = os.path.dirname(os.path.abspath(__file__))
 
 sys.path.insert(0, BASE)
-os.chdir(BASE)
+# Mai restare DENTRO la cartella temporanea dell'exe: chi lanciamo (il motore
+# della finestra, il setup di un aggiornamento) parte dalla cartella in cui
+# siamo e la tiene occupata. Alla chiusura l'exe non riusciva a cancellarla e
+# apriva «Failed to remove temporary directory», che fermava l'installazione
+# finche' qualcuno non premeva OK (segnalato da Luca, 24/12/2026).
+os.chdir(os.path.expanduser("~") if getattr(sys, "frozen", False) else BASE)
 
 # FIX: in --windowed stdout/stderr sono None -> uvicorn crasha su isatty().
 # Li sostituiamo con un file di log prima di importare qualsiasi cosa.

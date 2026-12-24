@@ -10,7 +10,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, listEquals;
 import 'package:flutter/material.dart';
 
 import '../aggiornamenti.dart';
@@ -27,6 +27,7 @@ import 'chat.dart';
 import 'database.dart';
 import 'impostazioni.dart';
 import 'sblocco.dart';
+import 'scheda_voce.dart' show categorieVault;
 import 'sincronizza.dart';
 import '../icone.dart';
 
@@ -97,6 +98,8 @@ class _SchermataCasaState extends State<SchermataCasa>
   void initState() {
     super.initState();
     _riarmaBlocco();
+    _seguiCategorie();
+    widget.sessione.addListener(_seguiCategorie);
     WidgetsBinding.instance.addObserver(this);
     // Il sync vive insieme al vault aperto: la porta si apre qui e si chiude
     // al blocco. Senza chiave non c'è niente da sincronizzare, e restare in
@@ -118,11 +121,25 @@ class _SchermataCasaState extends State<SchermataCasa>
   @override
   void dispose() {
     _inattivita?.cancel();
+    widget.sessione.removeListener(_seguiCategorie);
+    // I nomi delle categorie se ne vanno col vault; ma se nel frattempo se n'è
+    // aperto un altro, quelli non sono i nostri.
+    if (identical(categorieVault.value, _categorieDate)) categorieVault.value = const [];
     WidgetsBinding.instance.removeObserver(this);
     _sync.removeListener(_novitaSync);
     _sync.ferma();
     _sync.dispose();
     super.dispose();
+  }
+
+  /// I colori dei monogrammi dipendono dalla posizione della categoria
+  /// nell'elenco del vault: lo si dice qui una volta, invece di passare la
+  /// lista a ogni schermata che disegna una voce.
+  List<String>? _categorieDate;
+  void _seguiCategorie() {
+    final ora = widget.sessione.vault.categorie;
+    if (!listEquals(categorieVault.value, ora)) categorieVault.value = ora;
+    _categorieDate = categorieVault.value;
   }
 
   /// Il rientro: il telefono è stato in tasca con l'app aperta. Android può
@@ -258,16 +275,24 @@ class _SchermataCasaState extends State<SchermataCasa>
           leading: Padding(
             padding: const EdgeInsets.only(left: 14),
             child: Center(
-              child: Image.asset('assets/logo.png',
-                  width: 28, height: 28, excludeFromSemantics: true),
+              // Tondo: il file ha il fondo pieno, e sul Ghiaccio si vedeva un
+              // quadratino nero.
+              child: ClipOval(
+                child: Image.asset('assets/logo.png',
+                    width: 28, height: 28, excludeFromSemantics: true),
+              ),
             ),
           ),
           leadingWidth: 52,
-          title: const Text('VaultMind',
-              style: TextStyle(
-                  fontFamily: 'Space Grotesk',
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.2)),
+          // Col testo ingrandito si stringe: un nome coi puntini («VaultM…») no.
+          title: const FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text('VaultMind',
+                style: TextStyle(
+                    fontFamily: 'Space Grotesk',
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.2)),
+          ),
           actions: [
             // Apre Sincronizza: il sync parte da solo (è il PC a chiamare),
             // quindi qui non c'è niente da far partire, ma si vede con chi
@@ -398,7 +423,13 @@ class _NavFluttuante extends StatelessWidget {
                                 size: 21,
                                 color: i == scelta ? k.suNeon : context.cTenue),
                             const SizedBox(height: 3),
+                            // L'isola è alta quanto un dito, non quanto il
+                            // testo: oltre una volta e mezza uscirebbe.
                             Text(_voci[i].$2,
+                                maxLines: 1,
+                                softWrap: false,
+                                textScaler: MediaQuery.textScalerOf(context)
+                                    .clamp(maxScaleFactor: 1.5),
                                 style: TextStyle(
                                     fontSize: 11.5,
                                     fontWeight:

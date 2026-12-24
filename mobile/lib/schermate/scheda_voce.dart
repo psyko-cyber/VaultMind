@@ -15,6 +15,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math' show max;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -22,6 +23,7 @@ import 'package:flutter/services.dart';
 
 import '../impostazioni.dart';
 import '../ponte_file.dart';
+import '../servizi.dart';
 import '../sessione.dart';
 import '../tema.dart';
 import '../totp.dart';
@@ -133,16 +135,29 @@ Campo? campoDaCopiare(Credenziale c) {
   return null;
 }
 
-/// La tinta del monogramma: la stessa funzione del PC (`tinta()` in
-/// index.html), sui code point della categoria, così la stessa voce ha lo
-/// stesso colore sui due schermi. I numeri restano sotto i 2^25: nessun
+/// Le categorie del vault aperto, nell'ordine scelto dall'utente. Le scrive la
+/// casa (`casa.dart`), che segue la sessione; i monogrammi le ascoltano, così
+/// riordinare o rinominare una categoria non lascia in giro colori vecchi.
+///
+/// Sta qui e non arriva come parametro perché una voce si disegna in cinque
+/// schermate, e nessuna delle altre cose che fanno riguarda le categorie.
+final categorieVault = ValueNotifier<List<String>>(const []);
+
+/// Quale delle otto coppie di `Cristallo.tinte`: la posizione della categoria
+/// nell'elenco del vault, così due categorie vicine non hanno mai lo stesso
+/// colore. Una categoria che l'elenco non ha (cancellata altrove) prende la
+/// somma dei suoi code point. È la stessa regola del PC, e la stessa voce ha
+/// lo stesso colore sui due schermi. I numeri restano sotto i 2^25: nessun
 /// problema col browser, dove gli interi sono double.
-int tintaCategoria(String categoria) {
+int tintaCategoria(String categoria, List<String> categorie) {
+  if (categoria.isEmpty) return 0;
+  final i = categorie.indexOf(categoria);
+  if (i >= 0) return i % 8;
   var h = 0;
   for (final cp in categoria.runes) {
     h = (h * 31 + cp) % 1000003;
   }
-  return h % 3;
+  return h % 8;
 }
 
 /// La prima lettera o cifra del titolo: «(vecchio) Fritz» è una F, non una
@@ -152,47 +167,84 @@ String inizialeTitolo(String titolo) {
   return m == null ? '·' : m.group(0)!.toUpperCase();
 }
 
-/// Il segno di riconoscimento della voce: l'iniziale su due neon del tema.
+/// Il segno di riconoscimento della voce: l'icona del servizio, se lo si
+/// riconosce, altrimenti l'iniziale su due colori scelti dalla categoria.
 ///
-/// La coppia la sceglie la categoria, quindi le voci di una stessa categoria
-/// si somigliano. Tre tinte e non una ruota di colori: è il motivo per cui
-/// `coloreCategoria()` è stato tolto il 04/08 (vedi in fondo a `tema.dart`),
-/// e qui i colori restano quelli del tema che hai scelto.
+/// Le icone stanno **dentro l'app** (`servizi.dart`): chiederle a Internet
+/// direbbe a qualcuno quali servizi usi — cioè esattamente ciò che questo
+/// prodotto promette di non fare.
 ///
-/// **Non** si scaricano le icone vere dei servizi: bisognerebbe chiederle a
-/// Internet, e ogni richiesta direbbe a qualcuno quali servizi usi — cioè
-/// esattamente ciò che questo prodotto promette di non fare.
+/// Decorativo per i lettori di schermo: il titolo della voce è lì accanto. E
+/// le lettere non crescono col testo di sistema, o uscirebbero dalla tessera.
 class Monogramma extends StatelessWidget {
   final String titolo;
   final String categoria;
+  final Servizio? servizio;
   final double lato;
-
-  const Monogramma(
-      {super.key, required this.titolo, this.categoria = '', this.lato = 40});
 
   Monogramma.voce(Credenziale c, {super.key, this.lato = 40})
       : titolo = c.title,
-        categoria = c.categoria;
+        categoria = c.categoria,
+        servizio = servizioDellaVoce(c);
 
   @override
   Widget build(BuildContext context) {
-    final k = context.cristallo;
-    final coppia = switch (tintaCategoria(categoria)) {
-      1 => [k.neon2, k.neon3],
-      2 => [k.neon3, k.neon1],
-      _ => [k.neon1, k.neon2],
-    };
+    final s = servizio;
     return ExcludeSemantics(
-      child: Container(
+      child: s != null
+          ? _tessera(context, s)
+          : ValueListenableBuilder<List<String>>(
+              valueListenable: categorieVault,
+              builder: (context, categorie, _) {
+                final k = context.cristallo;
+                final (da, a) = k.tinte[tintaCategoria(categoria, categorie)];
+                return _riquadro(
+                  alone: da,
+                  sfumatura: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [da, a]),
+                  child: _lettere(inizialeTitolo(titolo), .42, k.suNeon),
+                );
+              },
+            ),
+    );
+  }
+
+  Widget _tessera(BuildContext context, Servizio s) {
+    final fondo = Color(s.fondo), segno = Color(s.segno);
+    final d = s.d, sigla = s.sigla ?? '';
+    // Il nero di X sulla notte e il bianco di Google sul Ghiaccio sparirebbero
+    // nel pannello: un filo di bordo, solo a chi ne ha bisogno.
+    final a = fondo.computeLuminance() + .05;
+    final b = context.cPannello.computeLuminance() + .05;
+    final confuso = (a > b ? a / b : b / a) < 1.6;
+    return _riquadro(
+      alone: fondo,
+      colore: fondo,
+      bordo: confuso ? context.cTesto.withValues(alpha: .26) : null,
+      child: d != null
+          ? CustomPaint(
+              size: Size.square(lato * .56), painter: _PittoreServizio(d, segno))
+          : _lettere(sigla, sigla.length > 2 ? .32 : .42, segno),
+    );
+  }
+
+  Widget _riquadro(
+          {required Color alone,
+          required Widget child,
+          Color? colore,
+          Color? bordo,
+          Gradient? sfumatura}) =>
+      Container(
         width: lato,
         height: lato,
         alignment: Alignment.center,
         decoration: BoxDecoration(
+          color: colore,
+          gradient: sfumatura,
           borderRadius: BorderRadius.circular(lato * .3),
-          gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: coppia),
+          border: bordo == null ? null : Border.all(color: bordo),
           // L'alone solo sui monogrammi grandi: in un elenco di 800 righe
           // un'ombra sfocata per riga si paga a ogni fotogramma di
           // scorrimento, e nel browser dell'iPhone si vede.
@@ -200,22 +252,46 @@ class Monogramma extends StatelessWidget {
               ? null
               : [
                   BoxShadow(
-                      color: coppia[0].withValues(alpha: .45),
+                      color: alone.withValues(alpha: .45),
                       blurRadius: lato * .45,
                       offset: Offset(0, lato * .14),
                       spreadRadius: -lato * .16),
                 ],
         ),
-        child: Text(inizialeTitolo(titolo),
-            style: TextStyle(
-                fontFamily: 'Space Grotesk',
-                fontWeight: FontWeight.w600,
-                fontSize: lato * .42,
-                height: 1,
-                color: k.suNeon)),
-      ),
-    );
+        child: child,
+      );
+
+  Widget _lettere(String testo, double quanto, Color colore) => Text(testo,
+      textScaler: TextScaler.noScaling,
+      maxLines: 1,
+      softWrap: false,
+      style: TextStyle(
+          fontFamily: 'Space Grotesk',
+          fontWeight: FontWeight.w600,
+          fontSize: lato * quanto,
+          height: 1,
+          letterSpacing: 0,
+          color: colore));
+}
+
+/// Il disegno di un servizio. Il tracciato si legge dal testo una volta sola
+/// per tutta l'app (`tracciatoServizio`): qui si scala e si riempie, e basta,
+/// anche scorrendo 800 righe.
+class _PittoreServizio extends CustomPainter {
+  _PittoreServizio(this.d, this.colore);
+  final String d;
+  final Color colore;
+
+  @override
+  void paint(Canvas tela, Size misura) {
+    tela.save();
+    tela.scale(misura.width / 24);
+    tela.drawPath(tracciatoServizio(d), Paint()..color = colore);
+    tela.restore();
   }
+
+  @override
+  bool shouldRepaint(_PittoreServizio v) => v.d != d || v.colore != colore;
 }
 
 /// Una pillola di testo: la categoria, un tag, «2FA».
@@ -223,6 +299,11 @@ class Pillola extends StatelessWidget {
   final String testo;
   final Color? colore;
   const Pillola(this.testo, {super.key, this.colore});
+
+  static TextStyle stile(BuildContext context) => Theme.of(context)
+      .textTheme
+      .bodyMedium!
+      .merge(const TextStyle(fontSize: 11.5));
 
   @override
   Widget build(BuildContext context) {
@@ -235,8 +316,7 @@ class Pillola extends StatelessWidget {
         border: Border.all(color: c?.withValues(alpha: .5) ?? context.cBordo),
       ),
       child: Text(testo,
-          style: TextStyle(
-              fontSize: 11.5,
+          style: stile(context).copyWith(
               fontWeight: c == null ? FontWeight.w500 : FontWeight.w600,
               color: c ?? context.cTenue)),
     );
@@ -249,6 +329,71 @@ Future<void> apriVoce(BuildContext context, Sessione sessione, int id) =>
     Navigator.of(context).push(MaterialPageRoute(
         builder: (_) => SchermataVoce(sessione: sessione, id: id)));
 
+/// La seconda riga di una voce nell'elenco: chi sei lì, o la categoria.
+String sottotitoloDi(Credenziale c) {
+  final utente = utenteDi(c);
+  return utente.isNotEmpty ? utente : c.categoria;
+}
+
+/// Quanto è alta una [RigaVoce], **senza disegnarla**: serve all'elenco del
+/// database per arrivare esatto a una lettera che sta seicento righe più giù.
+///
+/// Si può sapere prima perché le due righe di testo hanno l'altezza forzata
+/// ([strut]): un'emoji o un titolo in cinese, che prendono un altro font, non
+/// la cambiano. `schermata_database_test.dart` la confronta con quella vera.
+class MisureRiga {
+  final double _titolo, _sotto, _pillola;
+  const MisureRiga._(this._titolo, this._sotto, this._pillola);
+
+  factory MisureRiga.di(BuildContext context) => MisureRiga._(
+        altezzaTesto(context, stileTitolo(context)),
+        altezzaTesto(context, stileSotto(context)),
+        altezzaTesto(context, Pillola.stile(context)) + 6,
+      );
+
+  static TextStyle stileTitolo(BuildContext context) => Theme.of(context)
+      .textTheme
+      .bodyMedium!
+      .merge(const TextStyle(fontSize: 15, fontWeight: FontWeight.w600));
+
+  static TextStyle stileSotto(BuildContext context) => Theme.of(context)
+      .textTheme
+      .bodyMedium!
+      .merge(TextStyle(fontSize: 12.5, color: context.cTenue));
+
+  static StrutStyle strut(TextStyle s) =>
+      StrutStyle.fromTextStyle(s, forceStrutHeight: true);
+
+  static double altezzaTesto(BuildContext context, TextStyle stile) {
+    final p = TextPainter(
+      text: TextSpan(text: 'Ag', style: stile),
+      strutStyle: strut(stile),
+      textScaler: MediaQuery.textScalerOf(context),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final h = p.height;
+    p.dispose();
+    return h;
+  }
+
+  double di(Credenziale c) {
+    final testo = _titolo + (sottotitoloDi(c).isEmpty ? 0 : _sotto);
+    return (RigaVoce.margine * 2 +
+            [RigaVoce.latoMonogramma, testo, if (ha2fa(c)) _pillola].reduce(max))
+        .ceilToDouble();
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is MisureRiga &&
+      other._titolo == _titolo &&
+      other._sotto == _sotto &&
+      other._pillola == _pillola;
+
+  @override
+  int get hashCode => Object.hash(_titolo, _sotto, _pillola);
+}
+
 /// Una voce nell'elenco: monogramma, titolo, utente. Un tocco la apre, un
 /// tocco lungo copia la password senza aprire niente.
 class RigaVoce extends StatelessWidget {
@@ -257,6 +402,9 @@ class RigaVoce extends StatelessWidget {
 
   /// Un'azione in più a destra (togli dalla categoria).
   final Widget? coda;
+
+  static const margine = 8.0;
+  static const latoMonogramma = 40.0;
 
   const RigaVoce(
       {super.key, required this.credenziale, required this.sessione, this.coda});
@@ -271,8 +419,9 @@ class RigaVoce extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = credenziale;
-    final utente = utenteDi(c);
-    final sotto = utente.isNotEmpty ? utente : c.categoria;
+    final sotto = sottotitoloDi(c);
+    final stileTitolo = MisureRiga.stileTitolo(context);
+    final stileSotto = MisureRiga.stileSotto(context);
     final rapido = campoDaCopiare(c);
     return Material(
       type: MaterialType.transparency,
@@ -281,13 +430,14 @@ class RigaVoce extends StatelessWidget {
         onTap: () => apriVoce(context, sessione, c.id),
         onLongPress: rapido == null ? null : () => _copiaRapida(context, rapido),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: margine),
           child: Row(
             children: [
-              Monogramma.voce(c),
+              Monogramma.voce(c, lato: latoMonogramma),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
@@ -302,8 +452,8 @@ class RigaVoce extends StatelessWidget {
                           child: Text(c.title,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                  fontSize: 15, fontWeight: FontWeight.w600)),
+                              strutStyle: MisureRiga.strut(stileTitolo),
+                              style: stileTitolo),
                         ),
                       ],
                     ),
@@ -311,7 +461,8 @@ class RigaVoce extends StatelessWidget {
                       Text(sotto,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 12.5, color: context.cTenue)),
+                          strutStyle: MisureRiga.strut(stileSotto),
+                          style: stileSotto),
                   ],
                 ),
               ),
@@ -463,7 +614,11 @@ class _Somiglianza extends StatelessWidget {
 /// sul PC: un occhio lasciato aperto in tasca è una password in vista.
 ///
 /// [grande] per la schermata della voce, dove c'è posto: caratteri più
-/// grandi e il 2FA a tutta larghezza.
+/// grandi, il valore intero e il 2FA a tutta larghezza.
+///
+/// Nella schermata della voce l'etichetta sta **sopra** il valore: accanto,
+/// su un telefono, restavano venti caratteri di larghezza e quasi nessuna
+/// email ci entrava intera.
 class RigaCampo extends StatefulWidget {
   final Campo campo;
   final bool grande;
@@ -549,25 +704,39 @@ class _RigaCampoState extends State<RigaCampo> {
 
     final g = widget.grande;
     final mostra = !_isSegreto || _visibile;
+    final stile = TextStyle(
+        fontSize: g ? 15.5 : 13.5,
+        fontFamily: 'JetBrains Mono',
+        color: _isUrl ? context.cLink : context.cTesto);
+    final etichetta = Text(widget.campo.label,
+        overflow: TextOverflow.ellipsis,
+        maxLines: 1,
+        style: TextStyle(fontSize: g ? 13 : 12, color: context.cTenue));
     return Padding(
       padding: EdgeInsets.fromLTRB(g ? 0 : 2, g ? 10 : 4, 0, g ? 10 : 4),
       child: Row(
         children: [
-          SizedBox(
-            width: g ? 100 : 84,
-            child: Text(widget.campo.label,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: g ? 13 : 12, color: context.cTenue)),
-          ),
+          if (!g) SizedBox(width: 84, child: etichetta),
           Expanded(
-            child: Text(
-              mostra ? widget.campo.value : '••••••••••',
-              overflow: g ? null : TextOverflow.ellipsis,
-              style: TextStyle(
-                  fontSize: g ? 15.5 : 13.5,
-                  fontFamily: 'JetBrains Mono',
-                  color: _isUrl ? context.cLink : context.cTesto),
-            ),
+            child: !g
+                ? Text(mostra ? widget.campo.value : '••••••••••',
+                    overflow: TextOverflow.ellipsis, style: stile)
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      etichetta,
+                      const SizedBox(height: 2),
+                      if (!mostra)
+                        Text('••••••••••', style: stile)
+                      // Una password si va a capo dove capita: un «a capo»
+                      // scelto dopo un trattino farebbe credere che dica
+                      // qualcosa.
+                      else if (_isSegreto)
+                        Text(widget.campo.value, style: stile)
+                      else
+                        TestoACapo(widget.campo.value, stile: stile),
+                    ],
+                  ),
           ),
           // Se il campo è un indirizzo, si apre nel browser con un tocco:
           // altrimenti andrebbe copiato e incollato a mano ogni volta.
@@ -654,6 +823,84 @@ class _RigaCampoState extends State<RigaCampo> {
     );
   }
 }
+
+/// Un valore che può essere più largo dello schermo (un'email, un indirizzo) e
+/// va a capo dove lo spezzerebbe una persona. Il testo vero non cambia: gli «a
+/// capo» sono solo di questo disegno, e a copiare è la riga del campo.
+class TestoACapo extends StatelessWidget {
+  final String testo;
+  final TextStyle stile;
+  const TestoACapo(this.testo, {super.key, required this.stile});
+
+  @override
+  Widget build(BuildContext context) {
+    final intero = DefaultTextStyle.of(context).style.merge(stile);
+    final scala = MediaQuery.textScalerOf(context);
+    return LayoutBuilder(builder: (context, spazio) {
+      final p = TextPainter(
+          textDirection: TextDirection.ltr, textScaler: scala, maxLines: 1);
+      final mostrato = aCapoSensato(testo, (riga) {
+        p.text = TextSpan(text: riga, style: intero);
+        p.layout();
+        return p.width <= spazio.maxWidth;
+      });
+      p.dispose();
+      return Text(mostrato, style: stile, semanticsLabel: testo);
+    });
+  }
+}
+
+/// Dove si può spezzare una parola troppo lunga, dal punto migliore al
+/// peggiore: un'email dopo la chiocciola, un indirizzo dopo una barra, e solo
+/// se non basta dopo punti e trattini.
+final _tagli = [
+  RegExp(r'(?<=@)'),
+  RegExp(r'(?<=[^:/]/)'), // non dopo «https://», che da solo non dice niente
+  RegExp(r'(?<=[._\-?&=])'),
+];
+
+/// [testo] con gli «a capo» già messi, ma solo dentro le parole che da sole non
+/// entrano in una riga: al resto pensa Flutter, che gli spazi li sa usare.
+///
+/// Non si usano i caratteri invisibili di «qui puoi spezzare» (U+200B): nel
+/// browser un glifo che nel font non c'è fa partire la ricerca di un font di
+/// riserva, cioè una richiesta a Google.
+String aCapoSensato(String testo, bool Function(String riga) ciSta) {
+  // I pezzi vicini che insieme entrano in una riga ci stanno insieme.
+  List<String> unisci(Iterable<String> pezzi) {
+    final out = <String>[];
+    for (final p in pezzi) {
+      if (out.isNotEmpty && ciSta(out.last + p)) {
+        out.last += p;
+      } else {
+        out.add(p);
+      }
+    }
+    return out;
+  }
+
+  List<String> righe(String parola, int livello) {
+    if (ciSta(parola)) return [parola];
+    for (var l = livello; l < _tagli.length; l++) {
+      final pezzi = parola.split(_tagli[l]);
+      if (pezzi.length < 2) continue;
+      return unisci([for (final u in unisci(pezzi)) ...righe(u, l + 1)]);
+    }
+    return [parola]; // niente dove tagliare: ci pensa Flutter
+  }
+
+  final out = StringBuffer();
+  var fine = 0;
+  for (final m in _parolaIntera.allMatches(testo)) {
+    out.write(testo.substring(fine, m.start));
+    out.write(righe(m[0]!, 0).join('\n'));
+    fine = m.end;
+  }
+  out.write(testo.substring(fine));
+  return out.toString();
+}
+
+final _parolaIntera = RegExp(r'\S+');
 
 class _Anello extends StatelessWidget {
   final int resto;

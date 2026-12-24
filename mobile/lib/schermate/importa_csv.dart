@@ -22,6 +22,7 @@ import '../ponte_file.dart';
 import '../sessione.dart';
 import '../tema.dart';
 import '../vault.dart';
+import 'dialoghi.dart';
 
 class SchermataImportaCsv extends StatefulWidget {
   final Sessione sessione;
@@ -102,22 +103,16 @@ class _SchermataImportaCsvState extends State<SchermataImportaCsv> {
       if (!mounted) return;
       await showDialog<void>(
         context: context,
-        builder: (c) => AlertDialog(
-          backgroundColor: c.cPannello,
-          title: Text(n == 1 ? 'Importata 1 voce' : 'Importate $n voci'),
-          content: Text(
+        builder: (c) => Finestra(
+          titolo: n == 1 ? 'Importata 1 voce' : 'Importate $n voci',
+          corpo: Text(
             '${con2fa > 0 ? 'Di queste, $con2fa hanno anche il codice 2FA: '
                 'lo trovi già pronto nella voce.\n\n' : ''}'
             'Ora cancella il file CSV dal telefono (di solito sta in Download): '
             'contiene tutte le password in chiaro, e chiunque lo apra le legge.',
-            style: const TextStyle(height: 1.5),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(c),
-              child: Text('Ho capito', style: TextStyle(color: c.cAccento)),
-            ),
-          ],
+          conferma: 'Ho capito',
+          suConferma: () => Navigator.pop(c),
         ),
       );
       if (mounted) Navigator.of(context).pop();

@@ -123,6 +123,16 @@ ThemeData temaDati(TemaId id) {
           alone3: Color(0x2EFF69D7),
           punto: Color(0xFF343E8C),
           vignetta: Color(0x5996A0CD),
+          tinte: [
+            (Color(0xFF5440E6), Color(0xFF0B66C3)),
+            (Color(0xFF006489), Color(0xFF0A7560)),
+            (Color(0xFFA3247F), Color(0xFF6C3BD1)),
+            (Color(0xFF16704A), Color(0xFF4F6B12)),
+            (Color(0xFF8A5300), Color(0xFFA8430A)),
+            (Color(0xFFB3322C), Color(0xFFA82468)),
+            (Color(0xFF2B57C9), Color(0xFF00708F)),
+            (Color(0xFF6A6200), Color(0xFF2A7040)),
+          ],
         ),
       );
     case TemaId.prisma:
@@ -148,6 +158,16 @@ ThemeData temaDati(TemaId id) {
           alone3: Color(0x21FF50CD),
           punto: Color(0xFFC4CEFF),
           vignetta: Color(0x80000000),
+          tinte: [
+            (Color(0xFFA99CFF), Color(0xFF6FB7FF)),
+            (Color(0xFF3CE2FF), Color(0xFF5FF0C0)),
+            (Color(0xFFFF9CCB), Color(0xFFC39BFF)),
+            (Color(0xFF6FE7A0), Color(0xFFB9F06A)),
+            (Color(0xFFFFD166), Color(0xFFFFA36B)),
+            (Color(0xFFFF9A8B), Color(0xFFFF8FC0)),
+            (Color(0xFF8FB4FF), Color(0xFF6FE3FF)),
+            (Color(0xFFE6E27A), Color(0xFF8FE3A0)),
+          ],
         ),
       );
     case TemaId.oro:
@@ -174,6 +194,16 @@ ThemeData temaDati(TemaId id) {
           alone3: Color(0x1AFFBE5A),
           punto: Color(0xFFFFE2AA),
           vignetta: Color(0x8C000000),
+          tinte: [
+            (Color(0xFFFFD978), Color(0xFFE9A93A)),
+            (Color(0xFF8FD3E8), Color(0xFFA8C4F0)),
+            (Color(0xFFF2A58E), Color(0xFFE9A93A)),
+            (Color(0xFF9FD8A8), Color(0xFFD6DB7C)),
+            (Color(0xFFC7B4F2), Color(0xFF9DB8F0)),
+            (Color(0xFFF0A3BE), Color(0xFFF2BE8C)),
+            (Color(0xFF7FD6C6), Color(0xFF8FBFE8)),
+            (Color(0xFFE8D9B0), Color(0xFFC9B98A)),
+          ],
         ),
       );
   }
@@ -197,6 +227,7 @@ class Cristallo extends ThemeExtension<Cristallo> {
     required this.alone3,
     required this.punto,
     required this.vignetta,
+    required this.tinte,
     this.bordoForte = const Color(0x00000000),
   });
 
@@ -218,6 +249,12 @@ class Cristallo extends ThemeExtension<Cristallo> {
   final Color punto;
 
   final Color vignetta;
+
+  /// Le otto coppie dei monogrammi, una per categoria (`tintaCategoria()` in
+  /// `scheda_voce.dart`). Sono di `tests/vettore/tinte.json`, le stesse del PC,
+  /// scelte perché [suNeon] ci si legga sopra: `tinte_test.dart` le confronta.
+  final List<(Color, Color)> tinte;
+
   final Color bordoForte;
 
   /// La sfumatura dei pulsanti: dal primo neon al secondo, in diagonale.
@@ -245,6 +282,7 @@ class Cristallo extends ThemeExtension<Cristallo> {
         alone3: alone3,
         punto: punto,
         vignetta: vignetta,
+        tinte: tinte,
         bordoForte: bordoForte ?? this.bordoForte,
       );
 
@@ -266,6 +304,10 @@ class Cristallo extends ThemeExtension<Cristallo> {
       alone3: l(alone3, altro.alone3),
       punto: l(punto, altro.punto),
       vignetta: l(vignetta, altro.vignetta),
+      tinte: [
+        for (var i = 0; i < tinte.length; i++)
+          (l(tinte[i].$1, altro.tinte[i].$1), l(tinte[i].$2, altro.tinte[i].$2)),
+      ],
       bordoForte: l(bordoForte, altro.bordoForte),
     );
   }
@@ -354,7 +396,27 @@ ThemeData _costruisci({
         side: BorderSide(color: bordo),
       ),
     ),
-    dialogTheme: DialogThemeData(backgroundColor: pannello),
+    // Il margine di Material (40 px per lato) su un telefono stretto lasciava
+    // alle finestre poco più di metà schermo, e i titoli si spezzavano.
+    dialogTheme: DialogThemeData(
+      backgroundColor: pannello,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: BorderSide(color: bordo),
+      ),
+      titleTextStyle: TextStyle(
+        fontFamily: 'Space Grotesk',
+        fontWeight: FontWeight.w600,
+        fontSize: 20,
+        height: 1.25,
+        color: testo,
+      ),
+    ),
+    // Il binario delle barre: Material lo prende da `secondaryContainer`, che
+    // qui è l'accento, e uno scarico al 38% sembrava già finito.
+    progressIndicatorTheme:
+        ProgressIndicatorThemeData(color: accento, linearTrackColor: bordoForte),
     listTileTheme: ListTileThemeData(iconColor: tenue, textColor: testo),
     dividerTheme: DividerThemeData(color: bordo),
     inputDecorationTheme: InputDecorationTheme(
@@ -447,9 +509,8 @@ extension ColoriTema on BuildContext {
   Cristallo get cristallo => Theme.of(this).extension<Cristallo>()!;
 }
 
-// Nota (04/08/2026): qui c'era `coloreCategoria()`, che dava a ogni scheda un
-// colore diverso ricavato dalla categoria o dal tag. L'idea era di far
-// riconoscere le voci a colpo d'occhio; l'effetto vero era un elenco
-// arlecchino in cui la M di Microsoft era arancione e il tema non si vedeva
-// più. Rimosso su indicazione di Luca: le schede seguono i colori del tema,
-// come sul PC.
+// Nota: fino al 04/08/2026 `coloreCategoria()` dava a ogni scheda un colore
+// qualunque, e l'elenco sembrava un arlecchino in cui il tema non si vedeva
+// più. Dalla 7.6 i colori sono tornati, ma scelti: otto coppie per tema
+// ([Cristallo.tinte]), solo nel monogramma, e i servizi riconosciuti hanno la
+// loro icona. Le righe e le schede continuano a seguire il tema.

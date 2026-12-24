@@ -1,4 +1,5 @@
-/// Finestre di conferma condivise fra più schermate.
+/// Le finestre dell'app: la forma comune ([Finestra]) e le conferme condivise
+/// fra più schermate.
 library;
 
 import 'dart:convert';
@@ -8,6 +9,182 @@ import 'package:flutter/material.dart';
 
 import '../ponte_file.dart';
 import '../tema.dart';
+
+/// Una finestra: titolo in cima, pulsanti in fondo, e **scorre solo il testo**
+/// in mezzo, sfumato finché ce n'è altro.
+///
+/// Non è l'`AlertDialog` di Material perché quello, con un telefono stretto o
+/// il testo di sistema ingrandito, tagliava le righe a metà senza dire che si
+/// poteva scorrere, spezzava le parole del titolo e si mangiava i margini
+/// proprio quando le lettere erano più grandi (24/12/2026).
+class Finestra extends StatefulWidget {
+  final String titolo;
+  final Widget corpo;
+
+  /// Il pulsante che non fa niente (Annulla, Più tardi). Vuoto = non c'è.
+  final String annulla;
+  final VoidCallback? suAnnulla;
+
+  /// Il pulsante che fa la cosa. Vuoto = non c'è.
+  final String conferma;
+  final VoidCallback? suConferma;
+
+  /// La cosa distrugge qualcosa: il pulsante è rosso, senza sfumatura.
+  final bool distrugge;
+
+  const Finestra({
+    super.key,
+    required this.titolo,
+    required this.corpo,
+    this.annulla = '',
+    this.suAnnulla,
+    this.conferma = '',
+    this.suConferma,
+    this.distrugge = false,
+  });
+
+  @override
+  State<Finestra> createState() => _FinestraState();
+}
+
+class _FinestraState extends State<Finestra> {
+  final _scorri = ScrollController();
+  bool _altro = false;
+
+  @override
+  void dispose() {
+    _scorri.dispose();
+    super.dispose();
+  }
+
+  bool _guarda(ScrollMetrics m) {
+    final altro = m.extentAfter > 1;
+    if (altro != _altro) setState(() => _altro = altro);
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final w = widget;
+    final fondo = context.cPannello;
+    // Titolo e pulsanti crescono col testo di sistema, ma fino a un certo
+    // punto: sono già grandi, e a 2x «Aggiornamento» non entra in un telefono
+    // stretto. Il testo da leggere invece cresce quanto è stato chiesto.
+    Widget contenuto(double massimo, Widget figlio) => MediaQuery.withClampedTextScaling(
+        maxScaleFactor: massimo, child: figlio);
+
+    final pulsanti = [
+      if (w.annulla.isNotEmpty)
+        TextButton(
+          onPressed: w.suAnnulla,
+          style: TextButton.styleFrom(
+              foregroundColor: context.cTenue,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12)),
+          child: Text(w.annulla, textAlign: TextAlign.center),
+        ),
+      if (w.conferma.isNotEmpty)
+        FilledButton(
+          onPressed: w.suConferma,
+          style: FilledButton.styleFrom(
+            backgroundColor: w.distrugge ? context.cErrore : null,
+            // Sul rosso chiaro dei temi scuri il bianco non si legge (2,5:1).
+            foregroundColor:
+                w.distrugge ? Theme.of(context).colorScheme.onError : null,
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          ).copyWith(backgroundBuilder: w.distrugge ? senzaNeon : null),
+          child: Text(w.conferma, textAlign: TextAlign.center),
+        ),
+    ];
+
+    return Dialog(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 22, 22, 12),
+              child: contenuto(
+                1.4,
+                Semantics(
+                  namesRoute: true,
+                  header: true,
+                  child: Text(w.titolo,
+                      style: Theme.of(context).dialogTheme.titleTextStyle),
+                ),
+              ),
+            ),
+            Flexible(
+              child: NotificationListener<ScrollMetricsNotification>(
+                onNotification: (n) => _guarda(n.metrics),
+                child: NotificationListener<ScrollUpdateNotification>(
+                  onNotification: (n) => _guarda(n.metrics),
+                  child: Stack(
+                    children: [
+                      Scrollbar(
+                        controller: _scorri,
+                        child: SingleChildScrollView(
+                          controller: _scorri,
+                          padding: const EdgeInsets.fromLTRB(22, 0, 22, 8),
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: DefaultTextStyle.merge(
+                              style: TextStyle(
+                                  fontSize: 14, height: 1.5, color: context.cTesto),
+                              child: w.corpo,
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (_altro)
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          height: 52,
+                          child: IgnorePointer(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [fondo.withValues(alpha: 0), fondo],
+                                  // Piena prima del fondo: l'ultima riga
+                                  // svanisce, non si vede tagliata.
+                                  stops: const [0, .7],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+              child: contenuto(
+                1.4,
+                // In riga se ci stanno, altrimenti uno sopra l'altro con
+                // quello che fa la cosa per primo: mai uno a metà.
+                OverflowBar(
+                  alignment: MainAxisAlignment.end,
+                  overflowAlignment: OverflowBarAlignment.end,
+                  overflowDirection: VerticalDirection.up,
+                  spacing: 8,
+                  overflowSpacing: 4,
+                  children: pulsanti,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 /// Propone l'impronta, una volta sola, subito dopo che la chiave è stata
 /// ricavata: è il solo momento in cui c'è, e quindi il solo in cui la si può
@@ -24,27 +201,17 @@ Future<void> proponiImpronta(BuildContext context, Uint8List chiave) async {
   if (!context.mounted) return;
   final vuole = await showDialog<bool>(
     context: context,
-    builder: (c) => AlertDialog(
-      backgroundColor: c.cPannello,
-      title: const Text('Sbloccare con l\'impronta?'),
-      content: const Text(
+    builder: (c) => Finestra(
+      titolo: 'Sbloccare con l\'impronta?',
+      corpo: const Text(
         'La prossima volta ti basterà il dito, senza riscrivere la master password.\n\n'
         'La password non viene salvata: viene messa al sicuro la chiave del vault, '
         'e il telefono la restituisce solo dopo aver riconosciuto la tua impronta.',
-        style: TextStyle(fontSize: 13, height: 1.5),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(c, false),
-          child: Text('No, grazie', style: TextStyle(color: c.cTenue)),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(c, true),
-          style: FilledButton.styleFrom(
-              backgroundColor: c.cAccento, foregroundColor: c.cSuAccento),
-          child: const Text('Attiva'),
-        ),
-      ],
+      annulla: 'No, grazie',
+      suAnnulla: () => Navigator.pop(c, false),
+      conferma: 'Attiva',
+      suConferma: () => Navigator.pop(c, true),
     ),
   );
   if (vuole != true) return;
@@ -70,10 +237,9 @@ Future<bool?> confermaSovrascrittura(BuildContext context,
         {required bool modificato, bool daFuori = false}) =>
     showDialog<bool>(
       context: context,
-      builder: (c) => AlertDialog(
-        backgroundColor: c.cPannello,
-        title: const Text('Sostituire il vault di questo telefono?'),
-        content: Text(
+      builder: (c) => Finestra(
+        titolo: 'Sostituire il vault di questo telefono?',
+        corpo: Text(
           '${daFuori ? 'Un\'altra app ha aperto un backup con VaultMind. Se non sei '
               'stato tu, o non sai da chi arriva, annulla.\n\n' : ''}'
           '${modificato ? 'Il vault qui è stato modificato dopo l\'ultimo import: voci o '
@@ -81,21 +247,12 @@ Future<bool?> confermaSovrascrittura(BuildContext context,
               'non esserci.\n\n' : ''}'
           'Il backup prende il posto di tutte le voci di questo telefono. Una '
           'copia del vault attuale resta qui, e si rimette dalla schermata di sblocco.',
-          style: const TextStyle(fontSize: 13, height: 1.5),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: Text('Annulla', style: TextStyle(color: c.cTenue)),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(c, true),
-            style: FilledButton.styleFrom(
-                    backgroundColor: c.cErrore, foregroundColor: Colors.white)
-                .copyWith(backgroundBuilder: senzaNeon),
-            child: const Text('Sostituisci'),
-          ),
-        ],
+        annulla: 'Annulla',
+        suAnnulla: () => Navigator.pop(c, false),
+        conferma: 'Sostituisci',
+        suConferma: () => Navigator.pop(c, true),
+        distrugge: true,
       ),
     );
 
@@ -109,22 +266,13 @@ Future<bool?> confermaDistruttiva(
 }) =>
     showDialog<bool>(
       context: context,
-      builder: (c) => AlertDialog(
-        backgroundColor: c.cPannello,
-        title: Text(titolo),
-        content: Text(dettaglio, style: const TextStyle(fontSize: 13, height: 1.5)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: Text('Annulla', style: TextStyle(color: c.cTenue)),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(c, true),
-            style: FilledButton.styleFrom(
-                    backgroundColor: c.cErrore, foregroundColor: Colors.white)
-                .copyWith(backgroundBuilder: senzaNeon),
-            child: Text(conferma),
-          ),
-        ],
+      builder: (c) => Finestra(
+        titolo: titolo,
+        corpo: Text(dettaglio),
+        annulla: 'Annulla',
+        suAnnulla: () => Navigator.pop(c, false),
+        conferma: conferma,
+        suConferma: () => Navigator.pop(c, true),
+        distrugge: true,
       ),
     );

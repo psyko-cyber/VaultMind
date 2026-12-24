@@ -46,9 +46,9 @@ DisableProgramGroupPage=yes
 ; %LOCALAPPDATA%\Programs\VaultMind. Niente richiesta admin.
 PrivilegesRequired=lowest
 ; Scrive DIRETTAMENTE nella cartella dei consegnabili: una copia sola, sempre
-; quella vera. Con una Output\ separata più la copia nel pacchetto si tenevano
+; quella vera. Con una Output\ separata piu' la copia nel pacchetto si tenevano
 ; 108 MB in doppio e bastava una dimenticanza per consegnare la build vecchia.
-; Nome senza versione, come gli zip: il file è sempre l'ultimo compilato, la
+; Nome senza versione, come gli zip: il file e' sempre l'ultimo compilato, la
 ; versione la dichiara l'installer stesso (e poi "App installate").
 OutputDir=..\Consegnabili
 OutputBaseFilename=VaultMind-Setup
@@ -96,6 +96,10 @@ Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}
 ; setup gira elevato e riaprirebbe l'app come amministratore).
 Filename: "{app}\{#MyAppExeName}"; Flags: nowait; Check: RilanciaDopoAggiornamento
 
+[UninstallDelete]
+; Dove l'app scarica gli aggiornamenti (aggiornamenti.py).
+Type: filesandordirs; Name: "{%TEMP}\vaultmind-aggiornamento"
+
 [Code]
 var
   DownloadPage: TDownloadWizardPage;
@@ -132,10 +136,60 @@ end;
 function SetEnvironmentVariable(lpName, lpValue: String): Boolean;
   external 'SetEnvironmentVariableW@kernel32.dll stdcall';
 
+{ Fino alla 7.5 l'app lanciava il setup dalla propria cartella temporanea
+  (_MEIxxxx). Il setup la teneva occupata, l'app chiudendosi non riusciva a
+  cancellarla e apriva "Failed to remove temporary directory": l'installazione
+  restava ferma finche' qualcuno non premeva OK (24/12/2026).
+  Cambiare cartella qui non basta: quella occupata e' anche del processo che
+  ci ha lanciati. Quindi il setup si rilancia da casa sua e questo se ne va,
+  prima ancora di chiedere all'app di chiudersi. /RIPARTITO evita il giro
+  infinito, e dalla 7.6 lo passa l'app stessa: lei parte gia'
+  giusta. Sta qui e non solo nell'app perche' chi aggiorna DA una versione
+  vecchia ha ancora il codice vecchio. }
+function RipartiDaCasa(): Boolean;
+var
+  R: Integer;
+begin
+  Result := False;
+  if (ExpandConstant('{param:RELAUNCH|0}') <> '1') or
+     (ExpandConstant('{param:RIPARTITO|0}') = '1') then exit;
+  { '>' = riga di comando intera: passando il nome del file, Inno Setup nega
+    di eseguire se stesso ("Accesso negato"). Se anche cosi' non partisse si
+    installa da qui, come prima. }
+  Result := Exec('>', ExpandConstant('"{srcexe}"') +
+                 ' /SILENT /NORESTART /FORCECLOSEAPPLICATIONS /RELAUNCH=1 /RIPARTITO=1',
+                 ExtractFileDir(ExpandConstant('{srcexe}')), SW_SHOWNORMAL, ewNoWait, R);
+end;
+
 function InitializeSetup(): Boolean;
 begin
   SetEnvironmentVariable('PYINSTALLER_RESET_ENVIRONMENT', '1');
-  Result := True;
+  Result := not RipartiDaCasa();
+end;
+
+{ Dalla 7.6 l'app lancia il setup e si chiude da sola (/SICHIUDE=1). La si
+  aspetta qui, prima che Windows provi a chiuderla lui: Restart Manager ci
+  mette 30 secondi esatti, tutti di schermo fermo. Se entro 10 secondi il
+  file e' ancora in uso si prosegue, e ci pensa lui come prima. }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Exe: String;
+  Giri: Integer;
+  F: TFileStream;
+begin
+  Result := '';
+  if ExpandConstant('{param:SICHIUDE|0}') <> '1' then exit;
+  Exe := ExpandConstant('{app}\{#MyAppExeName}');
+  if not FileExists(Exe) then exit;
+  for Giri := 1 to 50 do begin
+    try
+      F := TFileStream.Create(Exe, fmOpenReadWrite);
+      F.Free;
+      exit;
+    except
+      Sleep(200);
+    end;
+  end;
 end;
 
 procedure InitializeWizard;

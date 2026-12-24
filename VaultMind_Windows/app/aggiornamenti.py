@@ -258,15 +258,13 @@ def cerca(timeout: float = TIMEOUT_CONTROLLO) -> Optional[dict]:
         return None
 
 
-def note_pulite(md: str, righe: int = 12) -> str:
-    """Le note della release in testo semplice: la finestra dell'app non è un
-    lettore di Markdown, e `## **` a schermo sembrano un difetto."""
-    out = []
-    for riga in (md or "").splitlines():
-        riga = re.sub(r"^#+\s*", "", riga.replace("**", "")).rstrip()
-        out.append(riga)
-    testo = re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip()
-    pezzi = testo.splitlines()
+def note_pulite(md: str, righe: int = 200) -> str:
+    """Le note della release, senza righe vuote di troppo e con un tetto. Il
+    Markdown resta: titoli, elenchi e grassetti li disegna la pagina
+    (`noteIn`), che scorre. Fino alla 7.5 si tagliavano a 12 righe, cioè si
+    leggeva metà di quello che cambiava."""
+    pezzi = re.sub(r"\n{3,}", "\n\n", "\n".join(
+        r.rstrip() for r in (md or "").splitlines())).strip().splitlines()
     if len(pezzi) > righe:
         pezzi = pezzi[:righe] + ["…"]
     return "\n".join(pezzi)
@@ -358,7 +356,8 @@ def scarica(info: dict, su_progresso: Optional[Callable[[float], None]] = None) 
 
 
 def installa(percorso: str) -> bool:
-    """Lancia il setup in silenzio. Dopo questa riga VaultMind si chiude.
+    """Lancia il setup in silenzio. Dopo questa riga VaultMind si deve chiudere
+    (`chiudi_app`): glielo si promette con `/SICHIUDE=1`, e il setup aspetta.
 
     `ShellExecuteW` e non `subprocess`: è il modo che su Windows 11 funziona
     anche da un'app senza console (la lezione di Tigert, che prima lanciava un
@@ -375,10 +374,31 @@ def installa(percorso: str) -> bool:
     questa variabile l'exe nuovo riparte da capo. (L'installer la mette
     anche lui, vedi `VaultMind.iss`: serve a chi aggiorna DA una versione
     che non la metteva.)
+
+    La cartella di lavoro è quella del setup, detta apposta: ereditandola da
+    noi terrebbe occupata quella temporanea dell'app, che chiudendosi non
+    riuscirebbe a cancellarla e lo direbbe con una finestra bloccante. Stessa
+    ragione per `SetDllDirectoryW`, che PyInstaller punta lì. `/RIPARTITO=1`
+    dice al setup che non serve rilanciarsi da solo (vedi `VaultMind.iss`).
     """
     if sys.platform != "win32":
         return False
     os.environ["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
-    parametri = "/SILENT /NORESTART /FORCECLOSEAPPLICATIONS /RELAUNCH=1"
-    r = int(ctypes.windll.shell32.ShellExecuteW(None, "open", percorso, parametri, None, 1))
+    parametri = "/SILENT /NORESTART /FORCECLOSEAPPLICATIONS /RELAUNCH=1 /RIPARTITO=1 /SICHIUDE=1"
+    ctypes.windll.kernel32.SetDllDirectoryW(None)
+    r = int(ctypes.windll.shell32.ShellExecuteW(None, "open", percorso, parametri,
+                                                os.path.dirname(percorso), 1))
     return r > 32
+
+
+def chiudi_app() -> None:
+    """Chiude la finestra come farebbe la X: così l'exe pulisce la sua cartella
+    temporanea, e il setup trova il file libero invece di aspettare i 30
+    secondi che Windows si prende per chiudere l'app lui. Senza finestra
+    nativa (app aperta nel browser) non fa niente, e ci pensa il setup."""
+    try:
+        import webview
+        for finestra in list(webview.windows):
+            finestra.destroy()
+    except Exception:
+        pass

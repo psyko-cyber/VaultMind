@@ -185,20 +185,6 @@ String? shaAtteso(String somme, String nome) {
   return null;
 }
 
-/// Le note della release in testo semplice: un `AlertDialog` non è un lettore
-/// di Markdown, e `## **` a schermo sembrano un difetto dell'app.
-String notePulite(String md, {int righe = 12}) {
-  final pulite = md
-      .replaceAll('**', '')
-      .split('\n')
-      .map((l) => l.replaceFirst(RegExp(r'^#+\s*'), '').trimRight())
-      .join('\n')
-      .replaceAll(RegExp(r'\n{3,}'), '\n\n')
-      .trim();
-  final r = pulite.split('\n');
-  return r.length > righe ? [...r.take(righe), '…'].join('\n') : pulite;
-}
-
 /// La novità trovata e non rimandata. La guarda Impostazioni, così la riga
 /// «c'è la 7.0» non dipende da chi ha aperto quale schermata.
 final avvisoAggiornamento = ValueNotifier<Novita?>(null);

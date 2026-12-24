@@ -150,6 +150,8 @@ class SchermataVoce extends StatelessWidget {
           const SizedBox(height: 16),
           Text(c.title,
               textAlign: TextAlign.center,
+              textScaler:
+                  MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.5),
               style: const TextStyle(
                   fontFamily: 'Space Grotesk',
                   fontSize: 26,
@@ -175,6 +177,7 @@ class SchermataVoce extends StatelessWidget {
                 ),
               if (c.mod > 0)
                 Text('Modificata il ${dataEstesa(c.mod)}',
+                    textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 12.5, color: context.cTenue)),
             ],
           ),

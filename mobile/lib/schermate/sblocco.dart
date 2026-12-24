@@ -15,6 +15,7 @@ import '../sfondo.dart';
 import '../tema.dart';
 import '../ponte_file.dart';
 import '../vault.dart';
+import 'apri_foto.dart';
 import 'casa.dart';
 import 'dialoghi.dart';
 import 'nuovo_vault.dart';
@@ -186,6 +187,23 @@ class _SchermataSbloccoState extends State<SchermataSblocco> {
     final contenuto = await scegliFile();
     if (contenuto == null) return; // annullato: non è un errore
     await _salva(contenuto);
+  }
+
+  /// Il backup in una foto: la schermata fa tutto, conferma compresa, e torna
+  /// col vault già aperto.
+  Future<void> _daFoto() async {
+    setState(() => _errore = null);
+    final aperta = await Navigator.of(context).push<Sessione>(
+        MaterialPageRoute(builder: (_) => const SchermataApriFoto()));
+    if (aperta == null || !mounted) return;
+    setState(() {
+      _presente = true;
+      _impronta = false; // era quella del vault di prima
+    });
+    await _cercaCopie();
+    if (!mounted) return;
+    await proponiImpronta(context, aperta.chiave);
+    if (mounted) _vaiACasa(aperta);
   }
 
   /// Torna a un vault messo da parte da un import. Le copie c'erano da sempre,
@@ -486,6 +504,20 @@ class _SchermataSbloccoState extends State<SchermataSblocco> {
             minimumSize: const Size.fromHeight(0),
           ),
         ),
+        if (!kIsWeb) ...[
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: _occupato ? null : _daFoto,
+            icon: IconaVM(Icone.immagine, size: 18, color: context.cTenue),
+            label: Text('Da una foto',
+                style: TextStyle(color: context.cTenue, fontSize: 13)),
+            style: OutlinedButton.styleFrom(
+              side: BorderSide(color: context.cBordo),
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              minimumSize: const Size.fromHeight(0),
+            ),
+          ),
+        ],
         if (_copie.isNotEmpty)
           TextButton(
             onPressed: _occupato ? null : _ripristina,
@@ -558,6 +590,7 @@ class _SchermataSbloccoState extends State<SchermataSblocco> {
             style: OutlinedButton.styleFrom(
               side: BorderSide(color: context.cBordo),
               padding: const EdgeInsets.symmetric(vertical: 13),
+              minimumSize: const Size.fromHeight(0), // larghi uguali
             ),
           ),
           const SizedBox(height: 12),
@@ -570,8 +603,23 @@ class _SchermataSbloccoState extends State<SchermataSblocco> {
           style: OutlinedButton.styleFrom(
             side: BorderSide(color: context.cBordo),
             padding: const EdgeInsets.symmetric(vertical: 13),
+            minimumSize: const Size.fromHeight(0), // larghi uguali
           ),
         ),
+        if (!kIsWeb) ...[
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: _daFoto,
+            icon: IconaVM(Icone.immagine, color: context.cAccento),
+            label: Text('Da una foto',
+                style: TextStyle(color: context.cAccento)),
+            style: OutlinedButton.styleFrom(
+              side: BorderSide(color: context.cBordo),
+              padding: const EdgeInsets.symmetric(vertical: 13),
+              minimumSize: const Size.fromHeight(0), // larghi uguali
+            ),
+          ),
+        ],
       ];
 }
 

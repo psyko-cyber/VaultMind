@@ -202,7 +202,9 @@ class _Gruppo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colore = context.cAccento;
+    // Lo stesso colore dei monogrammi delle sue voci, come sul PC.
+    final colore = context.cristallo
+        .tinte[tintaCategoria(titolo, categorieVault.value)].$1;
     final vera = onRinomina != null;
 
     return Card(
@@ -239,7 +241,9 @@ class _Gruppo extends StatelessWidget {
             if (onAggiungi != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(10, 0, 10, 6),
-                child: Row(
+                // Wrap: su uno schermo stretto, o col testo ingrandito, i due
+                // pulsanti in riga non ci stanno.
+                child: Wrap(
                   children: [
                     TextButton.icon(
                       onPressed: onAggiungi,
@@ -410,29 +414,24 @@ Future<String?> _chiediNome(BuildContext context,
   final c = TextEditingController(text: iniziale);
   return showDialog<String>(
     context: context,
-    builder: (dc) => AlertDialog(
-      backgroundColor: dc.cPannello,
-      title: Text(titolo),
-      content: TextField(
-        controller: c,
-        autofocus: true,
-        textCapitalization: TextCapitalization.sentences,
-        decoration: const InputDecoration(labelText: 'Nome', hintText: 'es. Banche'),
-        onSubmitted: (v) => Navigator.pop(dc, v.trim().isEmpty ? null : v),
+    builder: (dc) => Finestra(
+      titolo: titolo,
+      corpo: Padding(
+        // Il posto per l'etichetta, che sta a cavallo del bordo del campo e
+        // in cima a una zona che scorre verrebbe tagliata.
+        padding: const EdgeInsets.only(top: 8),
+        child: TextField(
+          controller: c,
+          autofocus: true,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(labelText: 'Nome', hintText: 'es. Banche'),
+          onSubmitted: (v) => Navigator.pop(dc, v.trim().isEmpty ? null : v),
+        ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dc),
-          child: Text('Annulla', style: TextStyle(color: dc.cTenue)),
-        ),
-        FilledButton(
-          onPressed: () =>
-              Navigator.pop(dc, c.text.trim().isEmpty ? null : c.text),
-          style: FilledButton.styleFrom(
-              backgroundColor: dc.cAccento, foregroundColor: dc.cSuAccento),
-          child: const Text('Salva'),
-        ),
-      ],
+      annulla: 'Annulla',
+      suAnnulla: () => Navigator.pop(dc),
+      conferma: 'Salva',
+      suConferma: () => Navigator.pop(dc, c.text.trim().isEmpty ? null : c.text),
     ),
   );
 }

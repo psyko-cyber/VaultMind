@@ -214,8 +214,7 @@ Due suite aprono questo file a ogni esecuzione, una per piattaforma:
 
 ## Gli altri vettori
 
-In questa cartella ci sono quattro contratti, non quattro copie della stessa
-cosa:
+In questa cartella ci sono contratti diversi, non copie della stessa cosa:
 
 | File | Cosa fissa | Chi lo esegue |
 |---|---|---|
@@ -223,6 +222,9 @@ cosa:
 | `fusione.json` | il **comportamento** del merge | Python |
 | `sync.json` | i **byte** dei messaggi del sync e del QR | Python e Dart |
 | `versioni.json` | il **confronto** fra numeri di versione | Python e Dart |
+| `foto/` | il backup **dentro una foto** (sotto) | Python + Node, e Dart |
+| `servizi.json` | di che **servizio** è una voce (l'icona) | Python e Dart |
+| `tinte.json` | gli otto **colori** delle categorie, per tema | Python (su `index.html`) e Dart |
 
 `sync.json` contiene ingressi fissi (una chiave, un nonce, un messaggio, il
 testo di un QR) e quello che deve uscirne: il messaggio cifrato al byte, e cosa
@@ -231,6 +233,39 @@ collegamento fallirebbe **sempre**, e senza questo file lo si scoprirebbe con
 due dispositivi veri in mano — il momento peggiore per accorgersene. Che poi i
 due si capiscano davvero sul filo lo prova `mobile/test/sync_ponte_test.dart`,
 che fa parlare il telefono in Dart col PC in Python (`tests/ponte_sync.py`).
+
+## Il backup dentro una foto: `foto/`
+
+`vettore.png` è una foto finta con dentro un vault; `atteso.json` dice la
+master, la data e il contenuto. Lo aprono `tests/test_foto.py` (con `foto.js`
+in Node) e `mobile/test/foto_test.dart`. Si rifà con
+`test_foto.py --scrivi`. È piccola per stare in git: `taglie` vale solo per lei.
+
+**Il pacchetto** (`foto.py`), numeri in big-endian:
+
+| Byte | Cosa |
+|---|---|
+| 4 | `VMF1` |
+| 4 | quanti byte seguono |
+| 8 | quando è stata fatta, in ms |
+| 1 + n | il sale, preceduto dalla sua lunghezza |
+| 12 | il nonce, nuovo ogni volta |
+| resto | AES-256-GCM, tag in coda, del JSON del vault compresso con zlib |
+
+La chiave è quella del vault (stessa Argon2id, stessi parametri). L'AAD è
+`vaultmind-foto` seguito da **tutto quello che sta prima del cifrato**. Il JSON
+è quello del file del vault, chiavi sconosciute comprese. Chi legge mette un
+tetto alla decompressione (64 MB).
+
+**I colori** (`foto.js`): il pacchetto, riempito con byte a caso fino alla
+capienza, va in blocchi Reed-Solomon (255,127); ogni bit sposta il colore medio
+di un quadretto al multiplo pari o dispari di un passo. Il resto è commentato
+lì, ed è lì che si guarda prima di cambiare una virgola: una costante diversa e
+le foto già fatte non si aprono più. Se un giorno serve, cambia anche `VMF1`.
+
+**Cosa sopporta**, misurato su foto vere con 27 KB di dati: JPG fino a qualità
+60, rotazioni di 90° e lo specchio. **Cosa no**: essere rimpicciolita (WhatsApp
+come foto), ritagliata, filtrata. Va detto a chi la salva.
 
 ## Il secondo vettore: `fusione.json`
 

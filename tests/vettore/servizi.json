@@ -1,0 +1,282 @@
+[
+ {
+  "titolo": "Gmail di Anna",
+  "campi": [],
+  "servizio": "gmail"
+ },
+ {
+  "titolo": "Posta",
+  "campi": [
+   [
+    "URL",
+    "https://mail.google.com/mail/u/0"
+   ]
+  ],
+  "servizio": "gmail"
+ },
+ {
+  "titolo": "Netflix",
+  "campi": [
+   [
+    "Utente",
+    "mario@gmail.com"
+   ]
+  ],
+  "servizio": "netflix"
+ },
+ {
+  "titolo": "Amazon Prime Video",
+  "campi": [],
+  "servizio": "primevideo"
+ },
+ {
+  "titolo": "Fattura Amazon",
+  "campi": [],
+  "servizio": "amazon"
+ },
+ {
+  "titolo": "AWS produzione",
+  "campi": [],
+  "servizio": "aws"
+ },
+ {
+  "titolo": "Console",
+  "campi": [
+   [
+    "sito",
+    "eu-west-1.console.aws.amazon.com/x"
+   ]
+  ],
+  "servizio": "aws"
+ },
+ {
+  "titolo": "Sky",
+  "campi": [],
+  "servizio": "sky"
+ },
+ {
+  "titolo": "Sky is the limit",
+  "campi": [],
+  "servizio": null
+ },
+ {
+  "titolo": "Sky Go Luca",
+  "campi": [],
+  "servizio": "sky"
+ },
+ {
+  "titolo": "Box",
+  "campi": [],
+  "servizio": "box"
+ },
+ {
+  "titolo": "Box auto 12",
+  "campi": [],
+  "servizio": null
+ },
+ {
+  "titolo": "Max",
+  "campi": [],
+  "servizio": "hbomax"
+ },
+ {
+  "titolo": "Max e Lucia",
+  "campi": [],
+  "servizio": null
+ },
+ {
+  "titolo": "Crédit Agricole",
+  "campi": [],
+  "servizio": "creditagricole"
+ },
+ {
+  "titolo": "Poste italiane SPID",
+  "campi": [],
+  "servizio": "poste"
+ },
+ {
+  "titolo": "SPID Poste",
+  "campi": [],
+  "servizio": "spid"
+ },
+ {
+  "titolo": "McDonald's",
+  "campi": [],
+  "servizio": "mcdonalds"
+ },
+ {
+  "titolo": "FRITZ!Box",
+  "campi": [],
+  "servizio": "fritz"
+ },
+ {
+  "titolo": "Agenzia delle Entrate",
+  "campi": [],
+  "servizio": "agenziaentrate"
+ },
+ {
+  "titolo": "Vecchio sito",
+  "campi": [
+   [
+    "url",
+    "http://nonpaypal.com/login"
+   ]
+  ],
+  "servizio": null
+ },
+ {
+  "titolo": "Login",
+  "campi": [
+   [
+    "url",
+    "https://www.paypal.com"
+   ]
+  ],
+  "servizio": "paypal"
+ },
+ {
+  "titolo": "Login",
+  "campi": [
+   [
+    "url",
+    "https://paypal.com.truffa.example/"
+   ]
+  ],
+  "servizio": null
+ },
+ {
+  "titolo": "Login",
+  "campi": [
+   [
+    "url",
+    "https://paypal.com@truffa.example/"
+   ]
+  ],
+  "servizio": null
+ },
+ {
+  "titolo": "PayPal",
+  "campi": [
+   [
+    "url",
+    "https://esempio.example/"
+   ]
+  ],
+  "servizio": "paypal"
+ },
+ {
+  "titolo": "",
+  "campi": [],
+  "servizio": null
+ },
+ {
+  "titolo": "🔑",
+  "campi": [],
+  "servizio": null
+ },
+ {
+  "titolo": "Wi-Fi ufficio",
+  "campi": [],
+  "servizio": null
+ },
+ {
+  "titolo": "1Password",
+  "campi": [],
+  "servizio": "1password"
+ },
+ {
+  "titolo": "Banca Intesa",
+  "campi": [],
+  "servizio": "intesasanpaolo"
+ },
+ {
+  "titolo": "Battle.net",
+  "campi": [],
+  "servizio": "battledotnet"
+ },
+ {
+  "titolo": "Twitter vecchio",
+  "campi": [],
+  "servizio": "x"
+ },
+ {
+  "titolo": "X",
+  "campi": [],
+  "servizio": "x"
+ },
+ {
+  "titolo": "Note su X",
+  "campi": [],
+  "servizio": null
+ },
+ {
+  "titolo": "Disney+",
+  "campi": [],
+  "servizio": "disneyplus"
+ },
+ {
+  "titolo": "Vault",
+  "campi": [
+   [
+    "Webcam",
+    "netflix.com"
+   ]
+  ],
+  "servizio": null
+ },
+ {
+  "titolo": "Password dell'ufficio",
+  "campi": [],
+  "servizio": null
+ },
+ {
+  "titolo": "PIN dell’Enel",
+  "campi": [],
+  "servizio": "enel"
+ },
+ {
+  "titolo": "Notebook Dell",
+  "campi": [],
+  "servizio": "dell"
+ },
+ {
+  "titolo": "Studio immobiliare",
+  "campi": [],
+  "servizio": null
+ },
+ {
+  "titolo": "Back office",
+  "campi": [],
+  "servizio": null
+ },
+ {
+  "titolo": "Office",
+  "campi": [],
+  "servizio": "microsoft"
+ },
+ {
+  "titolo": "Banca Sella",
+  "campi": [],
+  "servizio": "sella"
+ },
+ {
+  "titolo": "Wind",
+  "campi": [],
+  "servizio": "windtre"
+ },
+ {
+  "titolo": "Scuola Edison",
+  "campi": [],
+  "servizio": null
+ },
+ {
+  "titolo": "Sito",
+  "campi": [
+   [
+    "url",
+    "https://a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.paypal.com"
+   ]
+  ],
+  "servizio": null
+ }
+]

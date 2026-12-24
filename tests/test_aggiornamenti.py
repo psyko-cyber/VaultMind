@@ -153,12 +153,10 @@ class TestLetturaRelease(unittest.TestCase):
         self.assertIsNotNone(i)
         self.assertIsNone(i["download"])
 
-    def test_note_in_testo_semplice(self):
-        note = aggiornamenti.note_pulite(aggiornamenti.leggi_release(_release())["note"])
-        self.assertNotIn("#", note)
-        self.assertNotIn("**", note)
-        self.assertNotIn("\n\n\n", note)
-        self.assertTrue(note.startswith("Novita"))
+    def test_note_intere_e_col_loro_markdown(self):
+        note = aggiornamenti.note_pulite("\n\n## Novita\n\n\n\n- **una**  \n" + "- riga\n" * 60)
+        self.assertTrue(note.startswith("## Novita\n\n- **una**\n- riga"))
+        self.assertNotIn("…", note)
 
     def test_note_troppo_lunghe_si_tagliano(self):
         note = aggiornamenti.note_pulite("\n".join(str(n) for n in range(50)), righe=5)

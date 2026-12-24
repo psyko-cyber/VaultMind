@@ -974,9 +974,20 @@ class VaultStore:
         """
         self._tombstones = pota_lapidi(self._tombstones)
 
+    @_una_alla_volta
+    def contenuto(self) -> bytes:
+        """Il JSON in chiaro, quello che sta cifrato nel file. Lo usa il backup
+        in una foto, che lo comprime prima di cifrarlo (vedi foto.py)."""
+        self._require_unlocked()
+        return self._contenuto()
+
     def _flush(self) -> None:
         self._require_unlocked()
         self._pota_lapidi()
+        scrivi_atomico(self.path, self._cifra(self._contenuto()))
+        self.scritture += 1
+
+    def _contenuto(self) -> bytes:
         contenuto = dict(self._root_extra)  # prima gli sconosciuti, poi i nostri
         contenuto["credentials"] = [c.to_dict() for c in self._entries]
         # Come per `category` sulla voce: le liste si scrivono solo se ci sono,
@@ -985,26 +996,30 @@ class VaultStore:
             contenuto["categories"] = list(self._categories)
         if self._tombstones:
             contenuto["deleted"] = list(self._tombstones)
-        scrivi_atomico(self.path, self._cifra(json.dumps(contenuto).encode("utf-8")))
-        self.scritture += 1
+        return json.dumps(contenuto).encode("utf-8")
 
     def _cifra(self, payload: bytes) -> bytes:
         """Il file del vault con dentro `payload`, sotto la chiave di adesso."""
-        nonce = os.urandom(12)
-        ciphertext = AESGCM(self._key).encrypt(nonce, payload, b"vaultmind")
-        return json.dumps({
-            "version": 1,
-            "kdf": {
-                "alg": "argon2id",
-                "salt": _b64e(self._salt),
-                "time_cost": ARGON2_TIME,
-                "memory_cost": ARGON2_MEMORY,
-                "parallelism": ARGON2_PARALLELISM,
-            },
-            "cipher": "aes-256-gcm",
-            "nonce": _b64e(nonce),
-            "ciphertext": _b64e(ciphertext),
-        }).encode("utf-8")
+        return cifra_blob(payload, self._key, self._salt)
+
+
+def cifra_blob(payload: bytes, chiave: bytes, salt: bytes) -> bytes:
+    """Il file del vault: `payload` cifrato, con un nonce nuovo ogni volta."""
+    nonce = os.urandom(12)
+    ciphertext = AESGCM(chiave).encrypt(nonce, payload, b"vaultmind")
+    return json.dumps({
+        "version": 1,
+        "kdf": {
+            "alg": "argon2id",
+            "salt": _b64e(salt),
+            "time_cost": ARGON2_TIME,
+            "memory_cost": ARGON2_MEMORY,
+            "parallelism": ARGON2_PARALLELISM,
+        },
+        "cipher": "aes-256-gcm",
+        "nonce": _b64e(nonce),
+        "ciphertext": _b64e(ciphertext),
+    }).encode("utf-8")
 
 
 # Nessun dato di esempio: un vault appena creato deve essere VUOTO.
